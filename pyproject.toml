@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tiny-voca"
 version = "0.2.0"
-description = "A 4.5M-parameter two-voice English text-to-speech model trained from scratch"
+description = "tiny-voca with an Arabic (MSA + Saudi) front end"
 readme = "README.md"
 authors = [{ name = "Muhammed Nazeem" }]
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
-dependencies = ["torch>=2.4,<3", "numpy>=1.24,<3", "soundfile>=0.12,<1"]
+dependencies = ["torch>=2.4,<3", "numpy>=1.24,<3", "soundfile>=0.12,<1", "onnxruntime>=1.20", "tqdm"]
 
 [project.optional-dependencies]
 # The "own" front end: text to phonemes without eSpeak.

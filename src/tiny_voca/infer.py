@@ -5,17 +5,19 @@ import re
 import torch
 from .config import CHECKPOINT_FORMAT, Config
 from .model import TinyVoca, UtteranceTooLong
+from .numbers import expand_numbers
 from .text import FRONTEND_VARIABLE, FRONTENDS, NothingToPronounce, frontend_fingerprint, phonemize, set_frontend
 
 # The loudest sample of the audio that ``speak_text`` and the command return.
 PEAK = 0.99
 # Said when no sentence of a text could be read. The browser demo says the same.
-ENGLISH_ONLY = "tiny-voca only reads English for now"
+ENGLISH_ONLY = "this model only reads Arabic"
 _SPACE = re.compile("[\\s" + chr(0xFEFF) + "]+")    # JavaScript's \s, which the demo uses, takes U+FEFF too
-_SENTENCE_END = re.compile(r"""(?:(?<=[.!?…])|(?<=[.!?…]["')\]]))\s+(?=["'(\[]?[A-Z0-9])""")
+# Arabic has no capitals: any sentence mark followed by a space ends a sentence.
+_SENTENCE_END = re.compile(r"""(?:(?<=[.!?…؟])|(?<=[.!?…؟]["')\]»]))\s+""")
 _NOT_AN_END = re.compile(r"(?:\b(?:mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|no|inc|ltd|co|e\.g|i\.e|a\.m|p\.m)|\b[A-Z])\.$",
                          re.IGNORECASE | re.ASCII)
-_CLAUSE_END = re.compile(r"(?<=[,;:—])\s+")
+_CLAUSE_END = re.compile(r"(?<=[,;:—،؛])\s+")
 _TEXT_END = re.compile("[\\s" + chr(0xFEFF) + "]+$")
 _CLOSING = "\"'”’)]»"                               # these may stand after the last mark: She said "go!"
 
@@ -74,9 +76,9 @@ def finished(text):
         return text
     last = _SPACE.split(body)[-1]
     if any(char.isalnum() for char in last):
-        marked = last.rstrip(_CLOSING)[-1:] in tuple(".!?…,;:")
+        marked = last.rstrip(_CLOSING)[-1:] in tuple(".!?…,;:؟،؛")
     else:
-        marked = any(char in ".!?…" for char in last) or last in (",", ";", ":")
+        marked = any(char in ".!?…؟" for char in last) or last in (",", ";", ":", "،", "؛")
     return text if marked else body + "."
 
 
@@ -160,7 +162,7 @@ def speak_text(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_ran
         for part in pieces:
             read(part)
 
-    for sentence in sentences(finished(text)):
+    for sentence in sentences(finished(expand_numbers(text))):
         read(sentence)
     if not waves:
         raise NothingToPronounce(f"nothing in the text could be read: {ENGLISH_ONLY}")
@@ -174,7 +176,7 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--text", help="Text of any length; it is read sentence by sentence")
     source.add_argument("--text-file", type=Path, help="Read the text from a file (UTF-8)")
-    parser.add_argument("--voice", choices=("F2", "M2"), default="F2")
+    parser.add_argument("--voice", default=None, help="Voice name from the checkpoint (default: the first)")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--speed", type=float, default=1)
     parser.add_argument("--pitch-shift", type=float, default=0, help="Added to log F0 (0.058 is about one semitone)")
@@ -190,6 +192,7 @@ def main():
     elif FRONTEND_VARIABLE not in os.environ:
         match_frontend(args.checkpoint)
     model = load_model(args.checkpoint, args.device, check_frontend=not args.allow_frontend_mismatch)
+    args.voice = args.voice or model.config.speakers[0]
     text = args.text if args.text is not None else args.text_file.read_text(encoding="utf-8")
     try:
         raw, spoken = speak_text(model, text, args.voice, args.speed, args.pitch_shift, pitch_range=args.pitch_range, peak=None)

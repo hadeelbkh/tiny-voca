@@ -15,3 +15,5 @@ web/public/assets/
 web/.wrangler/
 node_modules/
 js/tiny-voca.gguf
+src/catt_tashkeel/onnx_models/
+weights/

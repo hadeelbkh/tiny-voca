@@ -19,9 +19,9 @@ class Config:
     n_mels: int = 80
     f0_min: float = 50.0
     f0_max: float = 600.0
-    speakers: tuple[str, ...] = ("F2", "M2")
-    # Phoneme tokens from tiny_voca.text.SYMBOLS (front-end version 3).
-    vocab_size: int = 76
+    speakers: tuple[str, ...] = ("a000", "am6", "nf2", "nm2", "sf1", "sm3", "pf4", "pm2")   # tiny-voca-arabic v2.1
+    # Phoneme tokens from tiny_voca.text.SYMBOLS (Arabic front end ar-1).
+    vocab_size: int = 49
     # Text encoder and frame-level transformer.
     channels: int = 192
     heads: int = 4
