@@ -41,9 +41,10 @@ ALIGNER_STRIDE = 320          # samples at 16 kHz: 20 ms
 ALIGNER_CENTER = 200          # a frame's centre: 12.5 ms after its start
 ALIGNMENT_VERSION = 2
 PAUSING = (",", ".", "?", "!", ";", ":", "—", "…")
-# Every inventory phone is a label of the recogniser (checked when it loads);
-# only the unknown-phone token needs a stand-in.
-ALIGNER_LABEL_FALLBACK = {UNK: "<unk>"}
+# Inventory phones without a recogniser label get the closest one (checked when it loads). The Arabic
+# emphatics have no eSpeak label; their plain counterparts are close enough to time them. Only the
+# aligner sees this mapping: the model keeps the emphatic tokens.
+ALIGNER_LABEL_FALLBACK = {UNK: "<unk>", "sˤ": "s", "tˤ": "t", "ðˤ": "ð", "lˤ": "l"}
 
 
 @dataclass(frozen=True)

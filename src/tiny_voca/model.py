@@ -270,10 +270,10 @@ class TinyVoca(nn.Module):
         self.acoustic_stack = Stack(c, c.acoustic_layers)
         self.vocoder = SourceFilter(c)
         phones = torch.zeros(c.vocab_size, dtype=torch.bool)
-        phones[sorted(PHONE_IDS)] = True
+        phones[[i for i in sorted(PHONE_IDS) if i < c.vocab_size]] = True       # a checkpoint may predate appended symbols
         self.register_buffer("phone_tokens", phones, persistent=False)
         vowels = torch.zeros(c.vocab_size, dtype=torch.bool)
-        vowels[[SYMBOL_TO_ID[v] for v in VOWELS]] = True
+        vowels[[SYMBOL_TO_ID[v] for v in VOWELS if SYMBOL_TO_ID[v] < c.vocab_size]] = True
         self.register_buffer("vowel_tokens", vowels, persistent=False)
 
     def encode(self, tokens, stress, lengths, speakers):

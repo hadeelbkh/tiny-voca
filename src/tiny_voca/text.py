@@ -11,6 +11,11 @@ and training code are unchanged. The pipeline is in ``arabic_frontend``:
 * ``Phonemized.optional`` marks case endings inside a phrase. The aligner keeps one only when
   the recording has it; inference always says them (formal MSA).
 
+Two dialects share one symbol inventory: ``arabic`` (MSA, the default) and ``saudi`` (``saudi_frontend``:
+Saudi lexicon, no case endings, ق as ɡ, eː / oː). The Saudi symbols ɡ eː oː are appended, so MSA token ids are
+unchanged. Each voice speaks one dialect by default (``VOICE_DIALECTS``); ``phonemize(text, dialect)``
+can override it.
+
 Diacritizations can be served from a cache (``TINY_VOCA_DIACRITIZED`` = jsonl of {"p", "d"}) so
 annotation and training use exactly the vowels that were aligned.
 """
@@ -21,19 +26,25 @@ import json
 import os
 
 from . import arabic_frontend as af
+from . import saudi_frontend as sf
 
-FRONTEND_VERSION = "ar-1"
-FRONTENDS = ("arabic",)
+FRONTEND_VERSION = "ar-1+sa-1"
+FRONTENDS = ("arabic", "saudi")
 FRONTEND_VARIABLE = "TINY_VOCA_FRONTEND"
-_frontend = "arabic"
+_frontend = os.environ.get(FRONTEND_VARIABLE, "arabic")
+if _frontend not in FRONTENDS:
+    raise ValueError(f"{FRONTEND_VARIABLE} must be one of {FRONTENDS}, not {_frontend!r}")
+# The dialect each voice was trained on; voices not listed speak MSA.
+VOICE_DIALECTS = {"sara": "saudi", "salman": "saudi"}
 
 PAD, BOS, EOS, SP, UNK = "<pad>", "<bos>", "<eos>", "<sp>", "<unk>"
 SPECIALS = (PAD, BOS, EOS, SP, UNK)
 PUNCTUATION = (",", ".", "?", "!", ";", ":", "…")
 _PUNCT_MAP = {"،": ",", ",": ",", ".": ".", "؟": "?", "?": "?", "!": "!", "؛": ";", ";": ";", ":": ":", "…": "…"}
-CONSONANTS = tuple(af.CONSONANTS)
-VOWELS = tuple(af.VOWELS)
-PHONES = CONSONANTS + VOWELS
+SAUDI_PHONES = tuple(sf.NEW_CONSONANTS + sf.NEW_VOWELS)
+CONSONANTS = tuple(af.CONSONANTS) + tuple(sf.NEW_CONSONANTS)
+VOWELS = tuple(af.VOWELS) + tuple(sf.NEW_VOWELS)
+PHONES = tuple(af.CONSONANTS) + tuple(af.VOWELS) + SAUDI_PHONES
 # Append-only: changing the order or removing a symbol invalidates checkpoints.
 SYMBOLS = SPECIALS + PUNCTUATION + PHONES
 SYMBOL_TO_ID = {symbol: index for index, symbol in enumerate(SYMBOLS)}
@@ -65,17 +76,26 @@ def frontend():
 
 
 def set_frontend(name):
+    """The default dialect of ``phonemize`` in this process."""
+    global _frontend
     if name not in FRONTENDS:
         raise ValueError(f"front end must be one of {FRONTENDS}, not {name!r}")
+    _frontend = name
+
+
+def dialect_for(voice):
+    return VOICE_DIALECTS.get(voice, "arabic")
 
 
 def frontend_identity():
-    return {"frontend_version": FRONTEND_VERSION, "phonemizer": "tiny_voca.arabic_frontend",
-            "diacritizer": "catt-tashkeel ed_model v2", "symbols": list(SYMBOLS)}
+    return {"frontend_version": FRONTEND_VERSION, "phonemizer": "tiny_voca.arabic_frontend+saudi_frontend",
+            "diacritizer": "catt-tashkeel ed_model v2", "symbols": list(SYMBOLS), "saudi_lexicon": sf.lexicon_hash(),
+            "voice_dialects": VOICE_DIALECTS}
 
 
 def frontend_runtime():
-    return {"phonemizer": hashlib.sha256(open(af.__file__, "rb").read()).hexdigest()}
+    return {"phonemizer": hashlib.sha256(open(af.__file__, "rb").read()).hexdigest(),
+            "saudi_phonemizer": hashlib.sha256(open(sf.__file__, "rb").read()).hexdigest()}
 
 
 def frontend_fingerprint():
@@ -101,13 +121,18 @@ def _diacritized(phrases):
     return [_cache[p] for p in phrases]
 
 
-def phonemize(text):
+def phonemize(text, dialect=None):
+    """text -> Phonemized. ``dialect``: "arabic" (MSA) or "saudi"; default: the process front end."""
+    dialect = dialect or _frontend
+    if dialect not in FRONTENDS:
+        raise ValueError(f"dialect must be one of {FRONTENDS}, not {dialect!r}")
     if not isinstance(text, str) or not text.strip():
         raise ValueError("text must not be empty")
     parts = af.split_phrases(text)
     if not parts:
         raise NothingToPronounce("the text has nothing to pronounce")
-    res = af.phonemize(text, _diacritized([p for p, _ in parts]))
+    module = sf if dialect == "saudi" else af
+    res = module.phonemize(text, _diacritized([p for p, _ in parts]))
     symbols, stress, optional = [], [], []
     for x in res.phones:
         if x.p == "^": s = BOS

@@ -21,7 +21,7 @@ class Config:
     f0_max: float = 600.0
     speakers: tuple[str, ...] = ("a000", "am6", "nf2", "nm2", "sf1", "sm3", "pf4", "pm2")   # tiny-voca-arabic v2.1
     # Phoneme tokens from tiny_voca.text.SYMBOLS (Arabic front end ar-1).
-    vocab_size: int = 49
+    vocab_size: int = 52    # 49 MSA symbols + ɡ eː oː (v2.1 checkpoints keep 49)
     # Text encoder and frame-level transformer.
     channels: int = 192
     heads: int = 4
@@ -52,8 +52,9 @@ class Config:
 
     def __post_init__(self):
         from .text import SYMBOLS
-        if self.vocab_size != len(SYMBOLS):
-            raise ValueError(f"vocab_size must equal the phoneme inventory size {len(SYMBOLS)}")
+        # Smaller is allowed: a checkpoint from before symbols were appended (tiny-voca-arabic v2.1 has 49).
+        if not 0 < self.vocab_size <= len(SYMBOLS):
+            raise ValueError(f"vocab_size must be at most the phoneme inventory size {len(SYMBOLS)}")
         if self.channels % self.heads or (self.channels // self.heads) % 2:
             raise ValueError("channels must be divisible by heads with an even head width")
         if not self.speakers or len(set(self.speakers)) != len(self.speakers):
