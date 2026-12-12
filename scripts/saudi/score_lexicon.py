@@ -1,16 +1,24 @@
 """Score candidate pronunciations of frequent words against the Saudi training recordings.
 
 For every training clip the phoneme recogniser (the forced aligner's wav2vec 2.0 model) runs once.
-For each candidate word in the clip:
+For each listed word in the clip, every candidate pronunciation is scored by the CTC log-likelihood
+of the whole sentence with only that word changed; the other words keep their context reading (the
+automatic Saudi reading, or ``--context`` lexicon entries). Only the word changes, so scores compare.
 
-* **score:** the CTC log-likelihood of the whole sentence with this word read as each candidate and
-  every other word as its automatic reading. Only the word changes, so the scores compare fairly;
-* **heard:** the recogniser's own phoneme string over the frames the word occupies in the forced
-  alignment of the automatic reading. It is noisy, but it shows what was said when no candidate fits.
+Candidates per word: the automatic reading, the hand-written ``candidates`` column, and automatic
+variants of each (``--variants``): one or two of these changes:
+  short vowel a/i/u swapped; iː<->eː; uː<->oː; eː<->aj; oː<->aw; ɡ<->q;
+  a final short vowel dropped; the first short vowel dropped (Saudi bsawwi for bisawwi).
+Never a deleted consonant (the recogniser under-hears ʕ ʔ h, and CTC would prefer deleting them) and
+no change of gemination (CTC needs a blank between two equal labels, so a single consonant always
+looks cheaper). A deleted vowel costs ``--deletion-penalty`` nats per occurrence: a short vowel is
+cheap for CTC to skip whether or not it was said, and for the TTS a missing vowel is the worse error.
 
-Writes ``<output-dir>/scores.tsv``: per word the winning candidate, how often it won, its mean gain
-over the automatic reading (nats per occurrence), the most frequent heard strings, how close the
-heard strings are to the winner, and a ``flag`` for words that need a person (or a better candidate).
+Back vowels (ɑ ɑː) are scored as a / aː: the front end adds backing near emphatics itself.
+
+Writes ``<output-dir>/scores.tsv``: per word the winner, the runner-up, the winner's mean margin over
+the runner-up (nats per occurrence), how often it won, what the recogniser heard over the word (a
+noisy hint for review) and a flag when the winner is not clear.
 
     python scripts/saudi/score_lexicon.py --candidates data/saudi/lexicon/candidates.tsv \
         --clips data/saudi/clips/train.parquet --output-dir data/saudi/lexicon
@@ -18,6 +26,7 @@ heard strings are to the winner, and a ``flag`` for words that need a person (or
 
 import argparse
 from collections import Counter, defaultdict
+from itertools import combinations
 import io
 import json
 from pathlib import Path
@@ -34,26 +43,73 @@ from tiny_voca import arabic_frontend as af
 from tiny_voca import saudi_frontend as saudi
 from tiny_voca.align import ALIGNER_LABEL_FALLBACK, PhoneRecognizer, token_spans
 
-
-def edit_distance(a, b):
-    row = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        previous, row[0] = row[0], i
-        for j, y in enumerate(b, 1):
-            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (x != y))
-    return row[-1]
+SHORT_SWAP = {"a": ("i", "u"), "i": ("a", "u"), "u": ("a", "i")}
+LONG_SWAP = {"iː": ("eː",), "eː": ("iː",), "uː": ("oː",), "oː": ("uː",)}
+CONSONANT_SWAP = {"ɡ": ("q",), "q": ("ɡ",)}
+SHORT = set(SHORT_SWAP)
 
 
-def sentence_words(text, known):
-    """[(bare word, [phones])] with the automatic Saudi reading (no lexicon)."""
+def plain_vowels(phones):
+    return tuple({"ɑ": "a", "ɑː": "aː"}.get(p, p) for p in phones)
+
+
+def edits(phones):
+    """Single changes of a pronunciation: (position, kind, replacement-or-None)."""
+    out = []
+    for k, p in enumerate(phones):
+        for r in SHORT_SWAP.get(p, ()) + LONG_SWAP.get(p, ()) + CONSONANT_SWAP.get(p, ()):
+            out.append((k, r))
+        if p == "eː" or p == "oː":
+            out.append((k, ("a", "j" if p == "eː" else "w")))  # monophthong -> diphthong
+        if p == "a" and k + 1 < len(phones) and phones[k + 1] in ("j", "w") and (k + 2 == len(phones) or phones[k + 2] not in saudi.VOWELS):
+            out.append((k, "eː" if phones[k + 1] == "j" else "oː"))      # diphthong -> monophthong (k+1 removed below)
+    if len(phones) > 2 and phones[-1] in SHORT:
+        out.append((len(phones) - 1, None))                     # drop a final short vowel
+    if len(phones) > 3 and phones[1] in SHORT and phones[0] not in saudi.VOWELS and phones[2] not in saudi.VOWELS:
+        out.append((1, None))                                   # drop the first short vowel
+    return out
+
+
+def variants(phones, depth=2, cap=80):
+    phones = plain_vowels(phones)
+    found = [phones]
+    options = edits(phones)
+    for count in range(1, depth + 1):
+        for chosen in combinations(options, count):
+            if len({k for k, _ in chosen}) < count:
+                continue
+            new = list(phones)
+            for k, r in sorted(chosen, reverse=True):
+                if r is None:
+                    del new[k]
+                elif isinstance(r, tuple):
+                    new[k:k + 1] = list(r)
+                elif r in ("eː", "oː") and phones[k] == "a":
+                    new[k:k + 2] = [r]
+                else:
+                    new[k] = r
+            new = tuple(new)
+            if new not in found:
+                found.append(new)
+            if len(found) >= cap:
+                return found
+    return found
+
+
+def vowel_count(phones):
+    return sum(p in saudi.VOWELS for p in phones)
+
+
+def sentence_words(text, known, context):
+    """[(bare word, [phones])] with the context reading of every word."""
     parts = af.split_phrases(text)
-    result = saudi.phonemize(text, [known[p] for p, _ in parts], entries={})
+    result = saudi.phonemize(text, [known[p] for p, _ in parts], entries=context)
     words = defaultdict(list)
     for phone in result.phones:
         if phone.word >= 0:
             words[phone.word].append(phone.p)
     written = [saudi.bare(w) for p, _ in parts for w in p.split()]
-    return list(zip(written, (words[i] for i in range(len(words))))) if len(written) == len(words) else []
+    return list(zip(written, (plain_vowels(words[i]) for i in range(len(words))))) if len(written) == len(words) else []
 
 
 def main():
@@ -61,93 +117,110 @@ def main():
     parser.add_argument("--candidates", type=Path, required=True)
     parser.add_argument("--clips", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--context", type=Path, help="Lexicon TSV for the other words of each sentence")
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--max-per-word", type=int, default=40, help="Occurrences scored per word")
+    parser.add_argument("--max-per-word", type=int, default=30, help="Occurrences scored per word")
+    parser.add_argument("--variants", type=int, default=2, help="Changes combined per automatic variant (0 = none)")
+    parser.add_argument("--deletion-penalty", type=float, default=1.5, help="Nats per deleted vowel per occurrence")
+    parser.add_argument("--min-margin", type=float, default=1.0, help="Flag a winner ahead of the runner-up by less (nats/occurrence)")
+    parser.add_argument("--min-wins", type=float, default=0.6, help="Flag a winner that wins fewer occurrences than this")
     parser.add_argument("--limit", type=int, help="Only the first N clips (a quick test)")
     args = parser.parse_args()
     table = pd.read_csv(args.candidates, sep="\t", keep_default_na=False)
-    options = {r.word: [r.auto] + [c.strip() for c in r.candidates.split("|") if c.strip() and c.strip() != r.auto]
-               for r in table.itertuples() if r.auto}
+    options = {}
+    for r in table.itertuples():
+        if not r.auto:
+            continue
+        seeds = [tuple(r.auto.split())] + [tuple(c.split()) for c in r.candidates.split("|") if c.strip()]
+        found = []
+        for seed in seeds:
+            for v in (variants(seed, args.variants) if args.variants else [plain_vowels(seed)]):
+                if v not in found:
+                    found.append(v)
+        options[r.word] = found
+    penalty = {w: np.array([args.deletion_penalty * max(0, vowel_count(c[0]) - vowel_count(v)) for v in c]) for w, c in options.items()}
+    context = saudi._load(str(args.context)) if args.context else {}
     known = {}
     for line in (args.output_dir / "catt.jsonl").read_text(encoding="utf-8").splitlines():
         record = json.loads(line)
         known[record["p"]] = record["d"]
     recognizer = PhoneRecognizer(args.device, local_files_only=False)
+    device = recognizer.device
     inverse = {index: label for label, index in recognizer.vocabulary.items()}
-    label = lambda p: recognizer.label(p) if p in recognizer.vocabulary or p in ALIGNER_LABEL_FALLBACK else None
-    plain = lambda phones: [recognizer.vocabulary.get(p) or recognizer.vocabulary[ALIGNER_LABEL_FALLBACK[p]] for p in phones]
+    ids = lambda phones: [recognizer.label(p) for p in phones]
+    usable = lambda phones: all(p in recognizer.vocabulary or p in ALIGNER_LABEL_FALLBACK for p in phones)
     totals = defaultdict(lambda: defaultdict(float))
-    wins = defaultdict(Counter)
-    heard = defaultdict(Counter)
-    distance = defaultdict(list)
-    done = Counter()
+    wins, heard, done = defaultdict(Counter), defaultdict(Counter), Counter()
     parquet = pq.ParquetFile(args.clips)
-    start, clips = time.time(), 0
+    start, clips, scored_clips = time.time(), 0, 0
     for batch in parquet.iter_batches(batch_size=64, columns=["text", "audio"]):
         for row in batch.to_pylist():
             if args.limit and clips >= args.limit:
                 break
-            words = sentence_words(row["text"], known)
-            targets = [(i, w) for i, (w, _) in enumerate(words) if w in options and done[w] < args.max_per_word]
-            targets = list({w: (i, w) for i, w in reversed(targets)}.values())        # first occurrence of each word
-            if not targets or any(label(p) is None for _, ph in words for p in ph):
+            clips += 1
+            words = sentence_words(row["text"], known, context)
+            targets = {}
+            for i, (w, _) in enumerate(words):
+                if w in options and done[w] < args.max_per_word and w not in targets:
+                    targets[w] = i
+            if not targets or not all(usable(ph) for _, ph in words):
                 continue
             wave, rate = sf.read(io.BytesIO(row["audio"]["bytes"]), dtype="float32")
             log_probs = recognizer.log_probs(wave, rate)
-            base = [plain(ph) for _, ph in words]
-            flat = [x for ph in base for x in ph]
+            base = [ids(ph) for _, ph in words]
             try:
-                spans = token_spans(log_probs, flat, recognizer.blank)
+                spans = token_spans(log_probs, [x for ph in base for x in ph], recognizer.blank)
             except ValueError:
                 continue
-            emissions = torch.from_numpy(log_probs)[:, None, :]
+            emissions = torch.from_numpy(log_probs).to(device)[:, None, :]
             offsets = np.cumsum([0] + [len(ph) for ph in base])
-            for i, word in targets:
-                sequences = []
-                for candidate in options[word]:
-                    sequence = base[:i] + [plain(candidate.split())] + base[i + 1:]
-                    sequences.append([x for ph in sequence for x in ph])
-                lengths = torch.tensor([len(s) for s in sequences])
-                padded = torch.zeros(len(sequences), int(lengths.max()), dtype=torch.long)
+            for word, i in targets.items():
+                sequences = [[x for ph in base[:i] + [ids(c)] + base[i + 1:] for x in ph] for c in options[word]]
+                lengths = torch.tensor([len(s) for s in sequences], device=device)
+                padded = torch.zeros(len(sequences), int(lengths.max()), dtype=torch.long, device=device)
                 for k, s in enumerate(sequences):
-                    padded[k, :len(s)] = torch.tensor(s)
+                    padded[k, :len(s)] = torch.tensor(s, device=device)
                 loss = F.ctc_loss(emissions.expand(-1, len(sequences), -1), padded,
-                                  torch.full((len(sequences),), len(log_probs)), lengths, blank=recognizer.blank,
-                                  reduction="none", zero_infinity=False)
-                scores = (-loss).tolist()
+                                  torch.full((len(sequences),), len(log_probs), device=device), lengths,
+                                  blank=recognizer.blank, reduction="none", zero_infinity=True)
+                scores = (-loss).cpu().numpy()
+                scores[~np.isfinite(scores) | (loss.cpu().numpy() == 0)] = -1e9
+                scores = scores - penalty[word]
                 for candidate, score in zip(options[word], scores):
-                    totals[word][candidate] += score - scores[0]
-                best = options[word][int(np.argmax(scores))]
-                wins[word][best] += 1
+                    totals[word][candidate] += float(score - scores[0])
+                wins[word][options[word][int(np.argmax(scores))]] += 1
                 first, last = spans[offsets[i]][0], spans[offsets[i + 1] - 1][1]
                 path = log_probs[first:last + 1].argmax(-1)
                 string = [inverse[int(x)] for k, x in enumerate(path) if x != recognizer.blank and (k == 0 or x != path[k - 1])]
                 heard[word][" ".join(string)] += 1
-                distance[word].append(string)
                 done[word] += 1
-            clips += 1
+            scored_clips += 1
+        print(f"{clips} clips read, {scored_clips} scored, {len(done)} words, {time.time() - start:.0f}s", flush=True)
         if args.limit and clips >= args.limit:
             break
-        print(f"{clips} clips, {len(done)} words scored, {time.time() - start:.0f}s", flush=True)
+        if all(done[w] >= args.max_per_word for w in options):
+            break
     rows = []
     for r in table.itertuples():
         word = r.word
         if not done[word]:
-            rows.append({"word": word, "count": r.count, "scored": 0, "auto": r.auto, "best": r.auto, "best_wins": 0,
-                         "gain": 0.0, "heard_match": None, "heard": "", "flag": "no audio"})
+            rows.append({"word": word, "count": r.count, "scored": 0, "auto": r.auto, "best": " ".join(plain_vowels(r.auto.split())),
+                         "runner_up": "", "margin": None, "wins": None, "heard": "", "flag": "no audio"})
             continue
-        best = max(options[word], key=lambda c: totals[word][c])
-        target = plain(best.split())
-        target = [inverse[x] for x in target]
-        closeness = [1 - edit_distance(h, target) / max(len(target), 1) for h in distance[word]]
-        match = float(np.median(closeness))
-        rows.append({"word": word, "count": r.count, "scored": done[word], "auto": r.auto, "best": best,
-                     "best_wins": round(wins[word][best] / done[word], 2), "gain": round(totals[word][best] / done[word], 2),
-                     "heard_match": round(match, 2), "heard": " | ".join(f"{h} ({n})" for h, n in heard[word].most_common(3)),
-                     "flag": "check" if match < 0.75 or wins[word][best] / done[word] < 0.6 else ""})
+        ranked = sorted(options[word], key=lambda c: totals[word][c], reverse=True)
+        best, second = ranked[0], ranked[1] if len(ranked) > 1 else None
+        margin = (totals[word][best] - totals[word][second]) / done[word] if second else None
+        share = wins[word][best] / done[word]
+        flag = "check" if (margin is not None and margin < args.min_margin) or share < args.min_wins else ""
+        rows.append({"word": word, "count": r.count, "scored": done[word], "auto": " ".join(plain_vowels(r.auto.split())),
+                     "best": " ".join(best), "runner_up": " ".join(second) if second else "",
+                     "margin": round(margin, 2) if margin is not None else None, "wins": round(share, 2),
+                     "heard": " | ".join(f"{h} ({n})" for h, n in heard[word].most_common(3)), "flag": flag})
     out = pd.DataFrame(rows)
     out.to_csv(args.output_dir / "scores.tsv", sep="\t", index=False)
-    print(out.flag.value_counts(dropna=False).to_string())
+    scored = out[out.scored > 0]
+    print(f"scored {len(scored)} words; winner differs from the automatic reading for {int((scored.best != scored.auto).sum())}")
+    print(out.flag.replace("", "clear").value_counts().to_string())
 
 
 if __name__ == "__main__":

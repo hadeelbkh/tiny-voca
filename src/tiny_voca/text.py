@@ -89,7 +89,7 @@ def dialect_for(voice):
 
 def frontend_identity():
     return {"frontend_version": FRONTEND_VERSION, "phonemizer": "tiny_voca.arabic_frontend+saudi_frontend",
-            "diacritizer": "catt-tashkeel ed_model v2", "symbols": list(SYMBOLS), "saudi_lexicon": sf.lexicon_hash(),
+            "diacritizer": "catt-tashkeel v2: ed_model (MSA), eo_model (Saudi)", "symbols": list(SYMBOLS), "saudi_lexicon": sf.lexicon_hash(),
             "voice_dialects": VOICE_DIALECTS}
 
 
@@ -105,20 +105,23 @@ def frontend_fingerprint():
 _cache = None
 
 
-def _diacritized(phrases):
+def _diacritized(phrases, dialect="arabic"):
+    """CATT output per phrase. MSA uses the encoder-decoder model, Saudi the encoder-only one."""
     global _cache
     if _cache is None:
-        _cache = {}
-        path = os.environ.get("TINY_VOCA_DIACRITIZED")
-        if path and os.path.exists(path):
-            with open(path, encoding="utf-8") as f:
-                for line in f:
-                    r = json.loads(line); _cache[r["p"]] = r["d"]
-    missing = [p for p in phrases if p not in _cache]
+        _cache = {"arabic": {}, "saudi": {}}
+        for name, variable in (("arabic", "TINY_VOCA_DIACRITIZED"), ("saudi", "TINY_VOCA_DIACRITIZED_SAUDI")):
+            path = os.environ.get(variable)
+            if path and os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    for line in f:
+                        r = json.loads(line); _cache[name][r["p"]] = r["d"]
+    cache = _cache[dialect]
+    missing = [p for p in phrases if p not in cache]
     if missing:
-        for p, d in zip(missing, af.diacritize(missing)):
-            _cache[p] = d
-    return [_cache[p] for p in phrases]
+        for p, d in zip(missing, (sf if dialect == "saudi" else af).diacritize(missing)):
+            cache[p] = d
+    return [cache[p] for p in phrases]
 
 
 def phonemize(text, dialect=None):
@@ -132,7 +135,7 @@ def phonemize(text, dialect=None):
     if not parts:
         raise NothingToPronounce("the text has nothing to pronounce")
     module = sf if dialect == "saudi" else af
-    res = module.phonemize(text, _diacritized([p for p, _ in parts]))
+    res = module.phonemize(text, _diacritized([p for p, _ in parts], dialect))
     symbols, stress, optional = [], [], []
     for x in res.phones:
         if x.p == "^": s = BOS
