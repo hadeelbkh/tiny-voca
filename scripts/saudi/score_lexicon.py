@@ -77,7 +77,8 @@ def edits(phones, word):
             out.append((k, r))
         if p == "eː" or p == "oː":
             out.append((k, ("a", "j" if p == "eː" else "w")))  # monophthong -> diphthong
-        if p == "a" and k + 1 < len(phones) and phones[k + 1] in ("j", "w") and (k + 2 == len(phones) or phones[k + 2] not in saudi.VOWELS):
+        if p == "a" and k + 2 < len(phones) and phones[k + 1] in ("j", "w") and phones[k + 2] not in saudi.VOWELS \
+                and phones[k + 2] != phones[k + 1]:                  # as the front end: not word-final, not before jj / ww
             out.append((k, "eː" if phones[k + 1] == "j" else "oː"))      # diphthong -> monophthong (k+1 removed below)
     if len(phones) > 2 and phones[-1] in SHORT and word[-1:] not in VOWEL_FINAL_LETTERS:
         out.append((len(phones) - 1, None))                     # drop a final short vowel
@@ -136,6 +137,7 @@ def main():
     parser.add_argument("--context", type=Path, help="Lexicon TSV for the other words of each sentence")
     parser.add_argument("--manual", type=Path, help="Hand-written candidates: word<TAB>a|b|c")
     parser.add_argument("--rescore", type=Path, help="Earlier scores.tsv: score only its flagged words and the manual ones")
+    parser.add_argument("--only", help="With --rescore: score only these words (comma-separated)")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--max-per-word", type=int, default=30, help="Occurrences scored per word")
     parser.add_argument("--variants", type=int, default=2, help="Changes combined per automatic variant (0 = none)")
@@ -155,6 +157,8 @@ def main():
     if args.rescore:
         earlier = pd.read_csv(args.rescore, sep="\t", keep_default_na=False)
         wanted = set(earlier.loc[earlier.flag.isin(["check", "minor"]), "word"]) | set(manual)
+        if args.only:
+            wanted = set(args.only.split(","))
     options, penalty = {}, {}
     for r in table.itertuples():
         if not r.auto or (wanted is not None and r.word not in wanted):
