@@ -1,8 +1,9 @@
 """Build the Saudi lexicon the front end reads from the scoring results (and a human review).
 
 Each scored word gets the pronunciation that won against the recordings; words without audio keep
-their automatic reading only with ``--with-unscored``. A review file (word<TAB>phonemes, or
-word<TAB>- to leave a word to the rules) overrides everything. Entries are written in the lexicon
+their automatic reading only with ``--with-unscored``. The review file (``scripts/saudi/review.tsv``:
+word, A, B, choice, ...) overrides the scores: choice A or B picks that option, phonemes replace
+both, ``-`` leaves the word to the rules, and an empty choice keeps the scored winner. Entries are written in the lexicon
 convention (``saudi_frontend.canonical_entry``) and checked against the phoneme inventory.
 
 Columns of the output: word, phonemes, source (audio = clear winner, audio-uncertain = flagged
@@ -34,10 +35,11 @@ def main():
     scores = pd.read_csv(args.scores, sep="\t", keep_default_na=False)
     review = {}
     if args.review and args.review.exists():
-        for line in args.review.read_text(encoding="utf-8").splitlines():
-            if line.strip() and not line.startswith("#"):
-                word, phones = line.split("\t")[:2]
-                review[word] = phones.strip()
+        table = pd.read_csv(args.review, sep="\t", comment="#", keep_default_na=False, dtype=str)
+        for r in table.itertuples():
+            choice = r.choice.strip()
+            if choice:
+                review[r.word] = {"A": r.A, "B": r.B}.get(choice.upper(), choice)
     rows = []
     for r in scores.itertuples():
         source = SOURCES[r.flag]
