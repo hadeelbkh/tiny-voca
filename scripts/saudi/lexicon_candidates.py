@@ -1,7 +1,7 @@
 """Frequent Saudi words with their automatic reading: the starting point of the Saudi lexicon.
 
 1. Counts words (diacritics removed) in the clean ``spoken_text`` of the chosen voices.
-2. Diacritizes the training sentences with CATT (cached in ``<output-dir>/catt.jsonl``) and reads each
+2. Diacritizes the training sentences with CATT's encoder-only model, as the Saudi front end does (cached in ``<output-dir>/catt.jsonl``) and reads each
    word with the Saudi rules and NO lexicon, in context. A word's automatic reading is its most
    frequent reading.
 3. Writes ``<output-dir>/candidates.tsv``: word, count (all sentences), audio_clips (training clips
@@ -40,7 +40,7 @@ def diacritize_cached(phrases, cache):
         with cache.open("a", encoding="utf-8") as stream:
             for start in range(0, len(todo), 512):
                 chunk = todo[start:start + 512]
-                for p, d in zip(chunk, af.diacritize(chunk)):
+                for p, d in zip(chunk, sf.diacritize(chunk)):
                     known[p] = d
                     stream.write(json.dumps({"p": p, "d": d}, ensure_ascii=False) + "\n")
                 print(f"  {min(start + 512, len(todo))}/{len(todo)}", flush=True)

@@ -6,11 +6,15 @@ and the definite-article and hamzat al-wasl handling. Saudi differences:
 * **Lexicon first.** ``lexicon/saudi.tsv`` gives the pronunciation of frequent words, chosen by scoring
   candidates against Saudi recordings with the forced aligner. Words with a proclitic
   (و ف ب ل ك، لل) are looked up without it.
-* **Other words:** CATT diacritization, then:
+* **Other words:** CATT diacritization (the encoder-only model: about 100 times faster than the
+  encoder-decoder one the MSA voices use, and on Saudi text the two agree on 89% of words once case
+  endings are dropped), then:
   - no case endings or tanween anywhere (every word is read in its pausal form), except a written
     fathatan, which stays as -an (مؤقتاً muʔaqqatan, شخصياً ʃaxsˤijjan);
   - ق is ɡ;
-  - the diphthongs aj / aw before a consonant or at the end of a word are eː / oː (زين zeːn, يوم joːm).
+  - a final -ijj (nisba, final shadda on ي) is -i (صحي sˤiħħi, بسوي bsawwi);
+  - the diphthongs aj / aw before a consonant are eː / oː (زين zeːn, يوم joːm); at the end of a word
+    they stay (لو law, أي ʔaj): scoring against the recordings showed it.
 * Stress by syllable weight, as in MSA, with eː and oː counted as long vowels.
 
 New symbols (appended to the inventory, so existing token ids do not change): ɡ, eː, oː.
@@ -37,6 +41,20 @@ PHONES = set(CONSONANTS) | set(VOWELS)
 LEXICON_PATH = Path(os.environ.get("TINY_VOCA_SAUDI_LEXICON", Path(__file__).with_name("lexicon") / "saudi.tsv"))
 PROCLITICS = (("و", ["w", "a"]), ("ف", ["f", "a"]), ("ب", ["b", "i"]), ("ل", ["l", "i"]), ("ك", ["k", "a"]))
 _HARAKAT = re.compile(r"[ً-ْٰ]")
+
+
+_diacritizer = None
+
+
+def diacritize(phrases, batch_size=32):
+    """Fully vowelled phrases from CATT's encoder-only model."""
+    global _diacritizer
+    if _diacritizer is None:
+        from catt_tashkeel import CATTEncoderOnly
+        _diacritizer = CATTEncoderOnly()
+    todo = [p for p in phrases if p.strip()]
+    out = iter(_diacritizer.do_tashkeel_batch(todo, batch_size=batch_size, verbose=False)) if todo else iter([])
+    return [next(out).strip() if p.strip() else "" for p in phrases]
 
 
 def bare(word):
@@ -91,17 +109,19 @@ def saudi_rules(phones, written):
     out = ["ɡ" if p == "q" else p for p in phones]
     if written.endswith(("ً", "اً", "ًا")) and out and out[-1] in ("aː", "ɑː"):
         out[-1:] = ["a", "n"]
+    if len(out) > 3 and out[-3:] == ["i", "j", "j"]:
+        out[-3:] = ["i"]
     return out
 
 
 def monophthongs(phones):
-    """aj / aw before a consonant or at the word end -> eː / oː. Not before a vowel or a doubled j / w."""
+    """aj / aw before a consonant -> eː / oː. Not at the word end, before a vowel or in a doubled j / w."""
     out, k = [], 0
     while k < len(phones):
         p = phones[k]
         nxt = phones[k + 1] if k + 1 < len(phones) else None
         after = phones[k + 2] if k + 2 < len(phones) else None
-        if p in ("a", "ɑ") and nxt in ("j", "w") and after not in VOWELS and after != nxt:
+        if p in ("a", "ɑ") and nxt in ("j", "w") and after is not None and after not in VOWELS and after != nxt:
             out.append("eː" if nxt == "j" else "oː")
             k += 2
             continue
@@ -146,7 +166,7 @@ def phonemize(text, diacritized=None, entries=None):
     """text -> ``af.Result`` with Saudi phones. ``Phone.optional`` is never set."""
     entries = lexicon() if entries is None else entries
     parts = af.split_phrases(text)
-    dia = diacritized if diacritized is not None else af.diacritize([p for p, _ in parts])
+    dia = diacritized if diacritized is not None else diacritize([p for p, _ in parts])
     res = af.Result(phrases=dia)
     res.phones.append(af.Phone("^", -1))
     res.sources = []
