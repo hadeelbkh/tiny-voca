@@ -1,0 +1,302 @@
+# Hand-written Saudi candidate pronunciations for frequent words the first scoring round flagged.
+# word<TAB>candidates separated by |. Phonemes separated by spaces; plain a / aː (backing is added
+# by the front end). Words with the article leave out its ʔa. The recordings choose among these,
+# the automatic reading and their variants (scripts/saudi/score_lexicon.py).
+على	ʕ a l aː|ʕ a l a
+وعشرين	w i ʕ ʃ r iː n|w u ʕ ʃ r iː n|w a ʕ ʃ r iː n|w ʕ i ʃ r iː n
+سبعة	s a b ʕ a|s i b ʕ a
+تسعة	t i s ʕ a
+يوم	j oː m
+صفر	sˤ i f r|sˤ u f u r|sˤ a f u r
+الساعة	s s aː ʕ a
+رقم	r a q a m|r a ɡ a m|r a q m
+وخمسة	w u x a m s a|w x a m s a|w i x a m s a
+عشان	ʕ a ʃ aː n|ʕ ʃ aː n
+وستة	w u s i t t a|w s i t t a
+فرع	f a r ʕ|f i r ʕ
+أي	ʔ a j|ʔ eː|ʔ a j j
+محمية	m a ħ m i j j a|m a ħ m i j a
+وتقدر	w i t i ɡ d a r|w u t i ɡ d a r|w t i ɡ d a r|w a t i ɡ d a r
+اليوم	l j oː m
+بعد	b a ʕ d|b a ʕ a d
+لو	l a w|l oː
+مع	m a ʕ|m a ʕ a
+أول	ʔ a w w a l|ʔ a w a l
+بأي	b i ʔ a j|b ʔ a j|b a j
+ولا	w a l aː|w u l aː|w l aː
+عليك	ʕ a l eː k
+معك	m a ʕ a k|m a ʕ i k
+الموعد	l m oː ʕ i d|l m oː ʕ a d
+أيام	ʔ a j j aː m
+عشرة	ʕ a ʃ a r a|ʕ a ʃ r a
+وتقدرين	w i t i ɡ d i r iː n|w u t i ɡ d i r iː n|w t i ɡ d i r iː n|w i t a ɡ d i r iː n
+معنا	m a ʕ a n aː|m a ʕ n aː|m a ʕ a n a
+تصريح	t a sˤ r iː ħ
+ساعة	s aː ʕ a
+دقيقة	d a ɡ iː ɡ a|d i ɡ iː ɡ a
+بخدمتك	b i x i d m a t a k|b x i d m a t a k|b i x i d m i t a k|b x i d m i t a k
+داخل	d aː x i l|d aː x a l
+ربع	r u b ʕ|r u b u ʕ
+عن	ʕ a n
+ونص	w u n u sˤ sˤ|w n u sˤ sˤ|w u n a sˤ sˤ
+خطوة	x a tˤ w a|x u tˤ w a
+الظهر	ðˤ ðˤ u h u r|ðˤ ðˤ u h r|ðˤ ðˤ a h a r
+قيمة	ɡ iː m a|q iː m a
+يهمك	j h i m m a k|j i h i m m a k
+وربع	w u r u b ʕ|w r u b ʕ
+إيوا	ʔ iː w a|ʔ eː w a|ʔ i j w a
+بنفس	b i n a f s|b n a f s
+بإذن	b i ʔ i ð n|b i ð n|b ʔ i ð n
+وأربعمية	w u ʔ a r b a ʕ m i j j a|w ʔ a r b a ʕ m i j j a|w a r b a ʕ m i j j a
+مضبوط	m a dˤ b uː tˤ|m a ðˤ b uː tˤ
+وأي	w a ʔ a j|w u ʔ a j|w ʔ a j
+استفسار	ʔ i s t i f s aː r|s t i f s aː r
+الحساب	l ħ i s aː b
+وستين	w u s i t t iː n|w s i t t iː n
+وثمانين	w u θ a m aː n iː n|w θ a m aː n iː n|w θ m aː n iː n
+أشيك	ʔ a ʃ a j j i k|ʔ a ʃ eː k|ʔ a ʃ i j j i k
+عندنا	ʕ i n d a n aː|ʕ i n d a n a|ʕ a n d a n a
+بأول	b i ʔ a w w a l|b ʔ a w w a l|b a w w a l
+تأكيد	t a ʔ k iː d|t a k iː d
+الأسبوع	l ʔ u s b uː ʕ|l ʔ i s b uː ʕ|l i s b uː ʕ
+الموضوع	l m oː dˤ uː ʕ|l m a w dˤ uː ʕ
+خدمة	x i d m a|x a d m a
+برقم	b i r a ɡ a m|b r a q a m|b i r a q a m
+بقيمة	b i ɡ iː m a|b i q iː m a
+تواصل	t a w aː sˤ a l|t a w aː sˤ u l
+ثقتك	θ i ɡ a t a k|θ i q a t a k|θ i q t a k
+إعادة	ʔ i ʕ aː d a
+بالخدمة	b i l x i d m a
+ونشوفك	w i n ʃ uː f a k|w u n ʃ uː f a k|w n ʃ uː f a k
+عرض	ʕ a r dˤ|ʕ a r ðˤ
+موجود	m oː dʒ uː d|m uː dʒ uː d
+وتسعين	w u t i s ʕ iː n|w t i s ʕ iː n
+بكل	b i k u l l|b k u l l
+أشوف	ʔ a ʃ uː f|ʔ ʃ uː f
+عيادة	ʕ i j aː d a
+عندك	ʕ i n d a k|ʕ a n d a k|ʕ i n d i k
+وأنا	w a ʔ a n a|w a n a|w ʔ a n a
+مرة	m a r r a|m a r a
+رقمه	r a ɡ m a h|r a q m a h|r a ɡ m u h
+مية	m i j j a|m iː j a|m i j a
+عبدالله	ʕ a b d a l l a|ʕ a b d u l l a|ʕ a b d a l l aː h
+بالملف	b i l m i l a f f|b i l m a l a f f|b i l m i l a f
+خلني	x a l l i n i|x a l n i|x a l l n i
+سجلت	s a dʒ dʒ a l t|s a dʒ a l t
+التحقق	t t a ħ a q q u q|t t a ħ a ɡ ɡ u ɡ
+الفروع	l f u r uː ʕ
+وصلك	w i sˤ a l a k|w a sˤ a l a k|w sˤ a l a k
+تبدأ	t i b d a|t i b d a ʔ|t a b d a ʔ
+الخدمة	l x i d m a
+وخمسمية	w u x a m s m i j j a|w x a m s m i j j a|w u x a m s i m i j j a
+الواحد	l w aː ħ i d|l w aː ħ a d
+عمر	ʕ u m a r|ʕ m a r
+وحياك	w ħ a j j aː k|w u ħ a j j aː k
+بالنسبة	b i n n i s b a|b i n n i s b i h
+عمرك	ʕ u m r a k|ʕ u m r i k
+الصيد	sˤ sˤ eː d
+متوفر	m i t w a f f i r|m u t w a f f i r|m u t a w a f f i r
+إشعار	ʔ i ʃ ʕ aː r
+ولو	w a l a w|w u l a w|w l a w
+نصية	n a sˤ sˤ i j j a|n a sˤ i j j a|n a sˤ i j a
+البريد	l b a r iː d
+أمورك	ʔ u m uː r a k|ʔ m uː r a k
+والفريق	w i l f a r iː ɡ|w a l f a r iː q|w u l f a r iː ɡ
+يوفقك	j w a f f i ɡ a k|j i w a f f i ɡ a k|j w a f ɡ a k
+ويسهل	w i j s a h h i l|w j s a h h i l|w i s a h h i l
+وثلاثة	w u θ a l aː θ a|w θ a l aː θ a|w θ l aː θ a
+بتكون	b i t k uː n|b t k uː n
+وسجلت	w s a dʒ dʒ a l t|w u s a dʒ dʒ a l t
+وكل	w u k u l l|w k u l l|w a k u l l
+وثمانية	w u θ a m aː n j a|w θ a m aː n j a|w u θ a m aː n i j a
+أطول	ʔ a tˤ a w w i l|ʔ a tˤ w a l|ʔ a tˤ a w w a l
+ميتين	m iː t eː n|m i t eː n
+سلمان	s a l m aː n
+أراجعها	ʔ a r aː dʒ i ʕ h a|ʔ a r aː dʒ ʕ a h a|ʔ a r aː dʒ i ʕ h aː
+توفر	t i w a f f i r|t w a f f i r|t a w a f f u r
+ملفك	m a l a f f a k|m i l a f f a k|m a l a f a k
+الهوية	l h a w i j j a|l h u w i j j a
+البطاقة	l b i tˤ aː ɡ a|l b i tˤ aː q a
+تواصلك	t a w aː sˤ u l a k|t a w aː sˤ l a k
+وإذا	w i ð a|w ʔ i ð a|w u ʔ i ð a
+لمدة	l i m u d d a|l m u d d a|l m i d d a
+نوع	n oː ʕ|n a w ʕ
+بيكون	b i k uː n|b iː k uː n|b i j k uː n
+ورقم	w u r a q a m|w r a q a m|w u r a ɡ a m
+راحتك	r aː ħ a t a k|r aː ħ t a k
+بنفسي	b i n a f s i|b n a f s i
+وتسعمية	w u t i s ʕ m i j j a|w t i s ʕ m i j j a|w u t i s s i m i j j a
+عليه	ʕ a l eː h|ʕ a l eː
+تقدر	t i ɡ d a r|t a ɡ d a r|t i ɡ d i r
+بالنظام	b i n n i ðˤ aː m
+تتكرر	t i t k a r r a r|t i t k a r a r
+عروق	ʕ u r uː ɡ|ʕ r uː ɡ
+معارض	m u ʕ aː r i dˤ|m u ʕ aː r i ðˤ
+عدد	ʕ a d a d
+بالضبط	b i dˤ dˤ a b tˤ|b i ðˤ ðˤ a b tˤ
+بسعر	b i s i ʕ r|b s i ʕ r|b i s a ʕ r
+تعطيك	t i ʕ tˤ iː k|t ʕ tˤ iː k
+وثمنمية	w u θ m a n m i j j a|w θ m a n m i j j a|w u θ a m a n m i j j a
+خدمات	x a d a m aː t|x i d m aː t
+نهاية	n i h aː j a|n a h aː j a
+ستطعش	s i t t a ʕ a ʃ|s i tˤ tˤ a ʕ a ʃ|s i t t aː ʃ|s a t aː ʃ
+الملكية	l m i l k i j j a|l m a l a k i j j a|l m i l k i j a
+أطمنك	ʔ a tˤ a m m i n a k|ʔ a tˤ a m m n a k
+السجل	s s i dʒ i l l|s s i dʒ i l
+بسرعة	b i s u r ʕ a|b s u r ʕ a|b i s i r ʕ a
+شخصيا	ʃ a x sˤ i j j a n|ʃ a x sˤ i j a n
+وثلاثمية	w u θ a l a θ m i j j a|w θ a l a θ m i j j a|w u θ l a θ m i j j a
+رسالة	r i s aː l a
+ملاحظتك	m u l aː ħ a ðˤ t a k|m u l aː ħ a ðˤ a t a k
+دايما	d aː j m a n|d aː j i m a n|d aː j m a
+عبدالعزيز	ʕ a b d i l ʕ a z iː z|ʕ a b d a l ʕ a z iː z|ʕ a b d u l ʕ a z iː z
+الصحي	sˤ sˤ i ħ ħ i
+لأن	l a ʔ a n|l i ʔ a n n|l a n
+وميتين	w u m iː t eː n|w m iː t eː n
+يوصل	j uː sˤ a l|j uː sˤ i l|j i w sˤ a l
+وستمية	w u s i t t m i j j a|w s i t t m i j j a|w u s i t m i j j a
+تقدرين	t i ɡ d i r iː n|t i ɡ d a r iː n|t a ɡ d i r iː n
+تسعطعش	t i s a ʕ tˤ a ʕ a ʃ|t i s a tˤ aː ʃ|t i s a tˤ a ʕ a ʃ
+وأبشر	w a ʔ a b ʃ i r|w u ʔ a b ʃ i r|w a b ʃ i r
+وخدمة	w u x i d m a|w x i d m a
+صحي	sˤ i ħ ħ i
+هنت	h a n t
+بالتفصيل	b i t t a f sˤ iː l
+وسبعمية	w u s a b ʕ m i j j a|w s a b ʕ m i j j a|w u s a b ʕ a m i j j a
+ومية	w u m i j j a|w m i j j a|w u m iː j a
+مرجعي	m a r dʒ i ʕ i|m a r dʒ ʕ i
+وموفق	w u m w a f f a ɡ|w m w a f f a ɡ|w u m u w a f f a ɡ
+نقطة	n u ɡ tˤ a|n u q tˤ a
+وموفقة	w u m w a f f a ɡ a|w m w a f f a ɡ a
+جاهز	dʒ aː h i z|dʒ aː h a z
+إصدار	ʔ i sˤ d aː r
+عند	ʕ i n d|ʕ a n d
+تنحل	t i n ħ a l l|t a n ħ a l l
+ثلاثمية	θ a l a θ m i j j a|θ a l aː θ m i j j a|θ l a θ m i j j a
+باسمك	b i s m a k|b i s m i k|b i ʔ i s m a k
+نقاط	n i ɡ aː tˤ|n i q aː tˤ
+أونلاين	ʔ oː n l aː j n|ʔ oː n l aː j i n|ʔ oː n l aː n
+المركز	l m a r k a z
+وأبشري	w a ʔ a b ʃ i r i|w u ʔ a b ʃ i r i|w a b ʃ i r i
+نقدر	n i ɡ d a r|n a ɡ d a r|n i ɡ d i r
+المتوقع	l m u t a w a q q a ʕ|l m i t w a q q a ʕ
+أوضح	ʔ a w dˤ a ħ|ʔ oː dˤ a ħ|ʔ a w a dˤ dˤ i ħ
+الوطنية	l w a tˤ a n i j j a
+تفضل	t i f a dˤ dˤ a l|t f a dˤ dˤ a l|t a f a dˤ dˤ a l
+موثقة	m w a θ θ a q a|m u w a θ θ a q a
+تسجيل	t a s dʒ iː l
+أبد	ʔ a b a d
+ونتمنى	w i n t i m a n n aː|w u n t i m a n n aː|w n i t m a n n aː
+بأسرع	b i ʔ a s r a ʕ|b a s r a ʕ
+لاتصالك	l i t t i sˤ aː l a k|l a t t i sˤ aː l a k|l i ʔ i t t i sˤ aː l a k
+موسم	m oː s i m|m uː s i m
+لازم	l aː z i m
+نعم	n a ʕ a m
+بنشيك	b i n ʃ a j j i k|b n ʃ a j j i k
+موافقتك	m w aː f a q a t a k|m w aː f a q t a k|m u w aː f a q t a k
+وخلني	w x a l l i n i|w u x a l l i n i|w x a l n i
+التأخير	t t a ʔ x iː r|t t a x iː r
+برسالة	b i r i s aː l a|b r i s aː l a
+أعطيك	ʔ a ʕ tˤ iː k
+عمره	ʕ u m r a h|ʕ u m r u h
+السن	s s i n n|s s i n
+والخدمة	w i l x i d m a|w a l x i d m a|w u l x i d m a
+حأسوي	ħ a s a w w i|ħ a ʔ s a w w i
+مدار	m a d aː r
+حي	ħ a j j|ħ a j
+رمز	r a m z|r a m i z
+خمسمية	x a m s m i j j a|x a m s i m i j j a
+العملاء	l ʕ u m a l aː ʔ|l ʕ u m a l a
+تحتاج	t i ħ t aː dʒ|t a ħ t aː dʒ
+بسبب	b i s a b a b|b s a b a b
+وحفظت	w ħ a f a ðˤ t|w u ħ a f a ðˤ t
+حساب	ħ i s aː b
+هالخدمة	h a l x i d m a|h aː l x i d m a
+بالتطبيق	b i t t a tˤ b iː q|b i t t a tˤ b iː ɡ
+تفعيل	t a f ʕ iː l
+جوالك	dʒ a w w aː l a k|dʒ a w aː l a k|dʒ a w w aː l i k
+خطاب	x i tˤ aː b|x a tˤ aː b
+بنسوي	b i n s a w w i|b n s a w w i
+صرف	sˤ a r f
+للرجوع	l i r r u dʒ uː ʕ|l i l r u dʒ uː ʕ
+علينا	ʕ a l eː n a|ʕ a l eː n aː
+متابعة	m u t aː b a ʕ a|m t aː b a ʕ a
+تصاريح	t a sˤ aː r iː ħ
+بطاقة	b i tˤ aː ɡ a|b i tˤ aː q a
+نعتذر	n i ʕ t i ð i r|n a ʕ t a ð i r
+أبو	ʔ a b uː|ʔ a b u|ʔ b uː
+تكرمت	t i k a r r a m t|t k a r r a m t
+تلقائيا	t i l ɡ aː ʔ i j j a n|t i l q aː ʔ i j j a n|t a l q aː ʔ i j a n
+لأي	l i ʔ a j|l a j|l ʔ a j
+نحدث	n i ħ a d d i θ|n ħ a d d i θ|n ħ a d d i t
+تحجز	t i ħ dʒ i z|t a ħ dʒ i z
+بيانات	b a j aː n aː t
+والوقت	w i l w a ɡ t|w a l w a q t|w u l w a q t
+وبنحدثك	w i b n ħ a d d i θ a k|w b i n ħ a d d i θ a k|w u b n ħ a d d i θ a k
+تجديد	t a dʒ d iː d
+ومو	w u m uː|w m uː|w u m oː
+ستمية	s i t t m i j j a|s i t m i j j a
+المعدات	l m u ʕ i d d aː t|l m a ʕ a d d aː t
+ينتهي	j i n t i h i|j i n t a h i
+بالرسالة	b i r r i s aː l a
+عملية	ʕ a m a l i j j a|ʕ a m a l i j a
+مستمرة	m u s t a m i r r a|m i s t a m i r r a
+والنص	w a n n u sˤ sˤ|w u n n u sˤ sˤ|w i n n u sˤ sˤ
+متوفرة	m i t w a f f i r a|m u t w a f f i r a|m i t w a f r a
+لحسابك	l i ħ s aː b a k|l i ħ i s aː b a k
+لاحقا	l aː ħ i q a n|l aː ħ i ɡ a n
+يرسل	j i r s i l|j u r s i l
+نرفع	n i r f a ʕ|n a r f a ʕ
+المناسب	l m u n aː s i b
+وخليكي	w x a l l iː k i|w u x a l l iː k i
+تخلص	t i x l a sˤ|t x a l l i sˤ|t i x a l l i sˤ
+ونسعد	w n i s ʕ a d|w u n i s ʕ a d|w a n i s ʕ a d
+والربع	w a r r u b ʕ|w i r r u b ʕ|w u r r u b ʕ
+بنفسك	b i n a f s a k|b n a f s a k
+السحب	s s a ħ b
+وعشر	w u ʕ a ʃ r|w ʕ a ʃ r|w ʕ a ʃ a r
+للكاونتر	l i l k aː w n t a r|l i l k aː w a n t a r|l i l k a n t a r
+تجاوز	t i dʒ aː w a z|t a dʒ aː w a z
+الصيانة	sˤ sˤ i j aː n a
+موظف	m w a ðˤ ðˤ a f|m u w a ðˤ ðˤ a f|m w a ðˤ ðˤ i f
+نتائج	n a t aː ʔ i dʒ
+مراقبة	m u r aː q a b a|m u r aː ɡ a b a
+استبدال	ʔ i s t i b d aː l|s t i b d aː l
+رحلات	r i ħ l aː t|r a ħ l aː t
+بنتأكد	b n i t ʔ a k k a d|b i n t a ʔ a k k a d|b n i t a k k a d
+عدا	ʕ a d aː
+بيتم	b i j t i m m|b i t i m m|b iː t i m m
+تعيد	t i ʕ iː d|t ʕ iː d
+بوقته	b i w a ɡ t a h|b w a q t a h|b i w a q t a h
+زائر	z aː ʔ i r|z aː j i r
+بنضبطها	b i n dˤ b i tˤ h a|b n u dˤ b u tˤ h a|b i n dˤ a b tˤ a h a
+هويتك	h a w i j j i t a k|h a w i j j a t a k|h a w i j t a k
+المعالجة	l m u ʕ aː l a dʒ a
+وبرسوم	w u b r u s uː m|w b i r s uː m|w i b r u s uː m
+للزائر	l i z z aː ʔ i r
+استفسارك	ʔ i s t i f s aː r a k|s t i f s aː r a k
+فيصل	f eː sˤ a l|f a j sˤ a l
+المواعيد	l m a w aː ʕ iː d
+يظهر	j i ðˤ h a r|j a ðˤ h a r
+تعيدين	t i ʕ iː d iː n|t ʕ iː d iː n
+إطلاق	ʔ i tˤ l aː q|ʔ i tˤ l aː ɡ
+انتظار	n t i ðˤ aː r|ʔ i n t i ðˤ aː r
+سجل	s i dʒ i l l|s i dʒ i l
+رابط	r aː b i tˤ|r aː b tˤ
+ترجع	t i r dʒ a ʕ|t a r dʒ a ʕ
+والتحديث	w i t t a ħ d iː θ|w a t t a ħ d iː θ
+بملفك	b i m a l a f f a k|b m a l a f f a k|b i m i l a f f a k
+الانتظار	l i n t i ðˤ aː r|l a n t i ðˤ aː r
+المطلوبة	l m a tˤ l uː b a|l m a tˤ l oː b a
+كيلو	k iː l uː|k i l u
+العالمي	l ʕ aː l a m i
+القسم	l ɡ i s m|l q i s m|l q a s m
+فعالية	f a ʕ ʕ aː l i j j a|f a ʕ aː l i j j a
+للحياة	l i l ħ a j aː|l i l ħ a j a
+بحسابك	b i ħ s aː b a k|b ħ i s aː b a k|b i ħ i s aː b a k
+القديم	l ɡ a d iː m|l ɡ i d iː m
+وبنرد	w i b n i r i d d|w b i n r u d d|w u b n i r u d d
+وبنرسل	w i b n i r s i l|w u b n i r s i l|w b i n r i s i l
+وضوح	w u dˤ uː ħ
+العمليات	l ʕ a m a l i j j aː t
+العيون	l ʕ j uː n|l ʕ u j uː n

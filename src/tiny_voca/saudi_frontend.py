@@ -91,6 +91,21 @@ def has_article(word):
     return word.startswith("ال") and len(word) > 3
 
 
+VOWEL_FINAL_LETTERS = set("ةاىيو")
+
+
+def canonical_entry(phones, word):
+    """A pronunciation as a lexicon entry: without the article's phrase-initial ʔa (added at the
+    start of a phrase) and, for a word written with a final consonant letter, without a final short
+    vowel (a helper vowel the sentence context adds)."""
+    phones = list(phones)
+    if has_article(word) and phones[:2] == ["ʔ", "a"]:
+        phones = phones[2:]
+    if word[-1:] not in VOWEL_FINAL_LETTERS and len(phones) > 2 and phones[-1] in ("a", "i", "u", "ɑ"):
+        phones = phones[:-1]
+    return tuple(phones)
+
+
 def from_lexicon(word, entries):
     """``(phones, article)`` for a lexicon word, also with a proclitic in front; None if unknown."""
     if word in entries:

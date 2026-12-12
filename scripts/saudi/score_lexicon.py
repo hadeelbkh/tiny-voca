@@ -16,6 +16,18 @@ cheap for CTC to skip whether or not it was said, and for the TTS a missing vowe
 
 Back vowels (ɑ ɑː) are scored as a / aː: the front end adds backing near emphatics itself.
 
+Seeds are cleaned first: a word with the article loses the phrase-initial ʔa (the front end adds it),
+and a word written with a final consonant letter loses a final short vowel (a helper vowel the
+sentence context added). A final vowel is never dropped from a word ending in ة ا ى ي و.
+
+Hand-written candidates (``--manual``, word<TAB>a|b|c) are seeds without a deletion penalty; their
+variants are charged relative to them. ``--rescore PATH`` scores only the words flagged in an earlier
+scores.tsv and the hand-written ones, and keeps the earlier result for every other word.
+
+Flags: ``check`` when the winner is not clear; ``minor`` when it is not clear but the winner and the
+runner-up differ only in the quality of one short vowel, which the recogniser hears least reliably
+and which matters least for the TTS.
+
 Writes ``<output-dir>/scores.tsv``: per word the winner, the runner-up, the winner's mean margin over
 the runner-up (nats per occurrence), how often it won, what the recogniser heard over the word (a
 noisy hint for review) and a flag when the winner is not clear.
@@ -53,8 +65,12 @@ def plain_vowels(phones):
     return tuple({"ɑ": "a", "ɑː": "aː"}.get(p, p) for p in phones)
 
 
-def edits(phones):
-    """Single changes of a pronunciation: (position, kind, replacement-or-None)."""
+VOWEL_FINAL_LETTERS = saudi.VOWEL_FINAL_LETTERS
+clean_seed = saudi.canonical_entry
+
+
+def edits(phones, word):
+    """Single changes of a pronunciation: (position, replacement); None deletes, a tuple expands."""
     out = []
     for k, p in enumerate(phones):
         for r in SHORT_SWAP.get(p, ()) + LONG_SWAP.get(p, ()) + CONSONANT_SWAP.get(p, ()):
@@ -63,17 +79,17 @@ def edits(phones):
             out.append((k, ("a", "j" if p == "eː" else "w")))  # monophthong -> diphthong
         if p == "a" and k + 1 < len(phones) and phones[k + 1] in ("j", "w") and (k + 2 == len(phones) or phones[k + 2] not in saudi.VOWELS):
             out.append((k, "eː" if phones[k + 1] == "j" else "oː"))      # diphthong -> monophthong (k+1 removed below)
-    if len(phones) > 2 and phones[-1] in SHORT:
+    if len(phones) > 2 and phones[-1] in SHORT and word[-1:] not in VOWEL_FINAL_LETTERS:
         out.append((len(phones) - 1, None))                     # drop a final short vowel
     if len(phones) > 3 and phones[1] in SHORT and phones[0] not in saudi.VOWELS and phones[2] not in saudi.VOWELS:
         out.append((1, None))                                   # drop the first short vowel
     return out
 
 
-def variants(phones, depth=2, cap=80):
+def variants(phones, word, depth=2, cap=80):
     phones = plain_vowels(phones)
     found = [phones]
-    options = edits(phones)
+    options = edits(phones, word)
     for count in range(1, depth + 1):
         for chosen in combinations(options, count):
             if len({k for k, _ in chosen}) < count:
@@ -118,6 +134,8 @@ def main():
     parser.add_argument("--clips", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--context", type=Path, help="Lexicon TSV for the other words of each sentence")
+    parser.add_argument("--manual", type=Path, help="Hand-written candidates: word<TAB>a|b|c")
+    parser.add_argument("--rescore", type=Path, help="Earlier scores.tsv: score only its flagged words and the manual ones")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--max-per-word", type=int, default=30, help="Occurrences scored per word")
     parser.add_argument("--variants", type=int, default=2, help="Changes combined per automatic variant (0 = none)")
@@ -127,18 +145,30 @@ def main():
     parser.add_argument("--limit", type=int, help="Only the first N clips (a quick test)")
     args = parser.parse_args()
     table = pd.read_csv(args.candidates, sep="\t", keep_default_na=False)
-    options = {}
+    manual = {}
+    if args.manual:
+        for line in args.manual.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                word, candidates = line.split("\t")
+                manual[word] = [tuple(c.split()) for c in candidates.split("|") if c.strip()]
+    wanted = None
+    if args.rescore:
+        earlier = pd.read_csv(args.rescore, sep="\t", keep_default_na=False)
+        wanted = set(earlier.loc[earlier.flag.isin(["check", "minor"]), "word"]) | set(manual)
+    options, penalty = {}, {}
     for r in table.itertuples():
-        if not r.auto:
+        if not r.auto or (wanted is not None and r.word not in wanted):
             continue
-        seeds = [tuple(r.auto.split())] + [tuple(c.split()) for c in r.candidates.split("|") if c.strip()]
-        found = []
-        for seed in seeds:
-            for v in (variants(seed, args.variants) if args.variants else [plain_vowels(seed)]):
+        found, cost = [], []
+        seeds = [clean_seed(r.auto.split(), r.word)] + [clean_seed(c.split(), r.word) for c in r.candidates.split("|") if c.strip()]
+        for seed in seeds + manual.get(r.word, []):
+            base = plain_vowels(seed)
+            for v in (variants(seed, r.word, args.variants) if args.variants else [base]):
                 if v not in found:
                     found.append(v)
+                    cost.append(args.deletion_penalty * max(0, vowel_count(base) - vowel_count(v)))
         options[r.word] = found
-    penalty = {w: np.array([args.deletion_penalty * max(0, vowel_count(c[0]) - vowel_count(v)) for v in c]) for w, c in options.items()}
+        penalty[r.word] = np.array(cost)
     context = saudi._load(str(args.context)) if args.context else {}
     known = {}
     for line in (args.output_dir / "catt.jsonl").read_text(encoding="utf-8").splitlines():
@@ -201,10 +231,15 @@ def main():
         if all(done[w] >= args.max_per_word for w in options):
             break
     rows = []
+    earlier = pd.read_csv(args.rescore, sep="\t", keep_default_na=False).set_index("word") if args.rescore else None
     for r in table.itertuples():
         word = r.word
+        if earlier is not None and word not in options and word in earlier.index:
+            rows.append({"word": word, **earlier.loc[word].to_dict()})
+            continue
         if not done[word]:
-            rows.append({"word": word, "count": r.count, "scored": 0, "auto": r.auto, "best": " ".join(plain_vowels(r.auto.split())),
+            seed = " ".join(plain_vowels(clean_seed(r.auto.split(), word))) if r.auto else ""
+            rows.append({"word": word, "count": r.count, "scored": 0, "auto": seed, "best": seed,
                          "runner_up": "", "margin": None, "wins": None, "heard": "", "flag": "no audio"})
             continue
         ranked = sorted(options[word], key=lambda c: totals[word][c], reverse=True)
@@ -212,7 +247,11 @@ def main():
         margin = (totals[word][best] - totals[word][second]) / done[word] if second else None
         share = wins[word][best] / done[word]
         flag = "check" if (margin is not None and margin < args.min_margin) or share < args.min_wins else ""
-        rows.append({"word": word, "count": r.count, "scored": done[word], "auto": " ".join(plain_vowels(r.auto.split())),
+        if flag and second is not None and len(best) == len(second) and \
+                sum(a != b for a, b in zip(best, second)) == 1 and \
+                all(a in SHORT and b in SHORT for a, b in zip(best, second) if a != b):
+            flag = "minor"
+        rows.append({"word": word, "count": r.count, "scored": done[word], "auto": " ".join(options[word][0]),
                      "best": " ".join(best), "runner_up": " ".join(second) if second else "",
                      "margin": round(margin, 2) if margin is not None else None, "wins": round(share, 2),
                      "heard": " | ".join(f"{h} ({n})" for h, n in heard[word].most_common(3)), "flag": flag})
@@ -221,6 +260,7 @@ def main():
     scored = out[out.scored > 0]
     print(f"scored {len(scored)} words; winner differs from the automatic reading for {int((scored.best != scored.auto).sum())}")
     print(out.flag.replace("", "clear").value_counts().to_string())
+    print(f"scoring took {time.time() - start:.0f}s")
 
 
 if __name__ == "__main__":
