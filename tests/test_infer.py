@@ -28,7 +28,7 @@ from helpers import small_config
 BOM = chr(0xFEFF)                 # the mark some editors put at the start of a file; typed out it cannot be seen
 
 
-def phonemize(text):
+def phonemize(text, dialect=None):
     """Three phones for every word, a token for every mark; "xd" says nothing."""
     symbols, stress = [BOS], [0]
     for word, mark in re.findall(r"([A-Za-z0-9']+)|([,.?!;:])", text):
@@ -128,6 +128,22 @@ console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, "utf8")).map((text) => 
         self.assertEqual(shorter("one two three four five"), ["one two three", "four five"])
         self.assertEqual(shorter("one two"), ["one", "two"])
         self.assertEqual(shorter("word"), [])
+
+
+class DialectTests(unittest.TestCase):
+    def test_each_voice_reads_in_its_own_dialect_unless_told_otherwise(self):
+        network = model(speakers=("a000", "sara"))
+        asked = []
+
+        def recording(text, dialect=None):
+            asked.append(dialect)
+            return phonemize(text)
+        with patch.object(infer, "phonemize", recording):
+            speak_text(network, "One. Two.", "sara")
+            speak_text(network, "One.", "a000")
+            speak(network, "One.", "sara")
+            speak_text(network, "One.", "a000", dialect="saudi")
+        self.assertEqual(asked, ["saudi", "saudi", "arabic", "saudi", "saudi"])
 
 
 class PeakTests(unittest.TestCase):

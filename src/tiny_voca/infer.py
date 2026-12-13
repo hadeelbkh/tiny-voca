@@ -6,7 +6,7 @@ import torch
 from .config import CHECKPOINT_FORMAT, Config
 from .model import TinyVoca, UtteranceTooLong
 from .numbers import expand_numbers
-from .text import FRONTEND_VARIABLE, FRONTENDS, NothingToPronounce, frontend_fingerprint, phonemize, set_frontend
+from .text import FRONTEND_VARIABLE, FRONTENDS, NothingToPronounce, dialect_for, frontend_fingerprint, phonemize, set_frontend
 
 # The loudest sample of the audio that ``speak_text`` and the command return.
 PEAK = 0.99
@@ -115,19 +115,19 @@ def _voice(model, phones, voice, speed, pitch_shift, seed, pitch_range):
     return audio[0, :int(lengths[0])].cpu(), details
 
 
-def speak(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_range=1.0):
+def speak(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_range=1.0, dialect=None):
     """One utterance: text -> (float waveform tensor, phonemized text, details).
     Same front end as training. The audio is the model's output as it is and
     can peak above 1.0 (see ``limit_peak``). ``speak_text`` reads text of any
     length."""
-    phones = phonemize(text)
+    phones = phonemize(text, dialect or dialect_for(voice))
     if len(phones) > model.config.max_tokens:
         raise ValueError("text is too long for one utterance; speak_text splits it into sentences")
     wave, details = _voice(model, phones, voice, speed, pitch_shift, seed, pitch_range)
     return wave, phones, details
 
 
-def speak_text(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_range=1.0, peak=PEAK):
+def speak_text(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_range=1.0, peak=PEAK, dialect=None):
     """Text of any length -> (float waveform tensor, phonemized utterances).
 
     The text is read sentence by sentence and the audio is joined. A text that
@@ -138,13 +138,15 @@ def speak_text(model, text, voice, speed=1.0, pitch_shift=0.0, seed=0, pitch_ran
     when no sentence could be read, ``NothingToPronounce`` says so. The audio
     is scaled down as a whole when it peaks above ``peak``, so that it can be
     saved as 16-bit samples without clipping; ``peak=None`` returns the
-    model's output as it is."""
+    model's output as it is. Each voice reads in its own dialect (``dialect_for``) unless ``dialect``
+    names the other one, e.g. an MSA voice reading with the Saudi front end."""
+    dialect = dialect or dialect_for(voice)
     limit = model.config.max_tokens - 12
     waves, spoken = [], []
 
     def read(piece):
         try:
-            phones = phonemize(piece)
+            phones = phonemize(piece, dialect)
         except NothingToPronounce:
             return
         if len(phones) <= limit:
@@ -182,20 +184,20 @@ def main():
     parser.add_argument("--pitch-shift", type=float, default=0, help="Added to log F0 (0.058 is about one semitone)")
     parser.add_argument("--pitch-range", type=float, default=1, help="Scale pitch movement around the utterance mean (1 = as predicted)")
     parser.add_argument("--device", default="cpu")
-    parser.add_argument("--frontend", choices=FRONTENDS, help="Phonemizer (default: TINY_VOCA_FRONTEND, else the one the checkpoint was trained with)")
+    parser.add_argument("--dialect", choices=FRONTENDS, help="Read with this dialect's front end (default: the voice's own: "
+                        "saudi for sara and salman, arabic (MSA) for the others)")
     parser.add_argument("--allow-frontend-mismatch", action="store_true",
                         help="Speak although the checkpoint was trained on the other front end's tokens")
     args = parser.parse_args()
     import soundfile as sf
-    if args.frontend:
-        set_frontend(args.frontend)
-    elif FRONTEND_VARIABLE not in os.environ:
+    if FRONTEND_VARIABLE not in os.environ:
         match_frontend(args.checkpoint)
     model = load_model(args.checkpoint, args.device, check_frontend=not args.allow_frontend_mismatch)
     args.voice = args.voice or model.config.speakers[0]
     text = args.text if args.text is not None else args.text_file.read_text(encoding="utf-8")
     try:
-        raw, spoken = speak_text(model, text, args.voice, args.speed, args.pitch_shift, pitch_range=args.pitch_range, peak=None)
+        raw, spoken = speak_text(model, text, args.voice, args.speed, args.pitch_shift, pitch_range=args.pitch_range, peak=None,
+                                 dialect=args.dialect)
     except NothingToPronounce:
         parser.exit(1, f"{ENGLISH_ONLY}. Nothing in the text could be read, so no file was written.\n")
     wave = limit_peak(raw)
