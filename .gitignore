@@ -17,3 +17,6 @@ node_modules/
 js/tiny-voca.gguf
 src/catt_tashkeel/onnx_models/
 weights/
+
+# Saudi lexicon review: holds example sentences from the private dataset
+scripts/saudi/review.tsv
