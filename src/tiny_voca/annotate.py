@@ -5,7 +5,8 @@ byte tokens are stale and ignored. Writes a NEW directory and never modifies the
 feature files or the source dataset:
 
     <output>/annotations.json           identity, completion flag, QC summary
-    <output>/phonemes.jsonl             front-end output per distinct text
+    <output>/phonemes.jsonl             front-end output per distinct (text, dialect of the voice)
+    <output>/diacritized_<dialect>.jsonl  the CATT output those phonemes were made from
     <output>/raw/<split>.jsonl          resumable journal of CTC alignments
     <output>/refined-<n>/<split>.jsonl  optional boundary refinement passes
     <output>/<split>.jsonl              accepted rows used by training
@@ -21,6 +22,7 @@ from collections import Counter, defaultdict
 import concurrent.futures
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 import numpy as np
@@ -29,8 +31,8 @@ import torch
 from .align import ALIGNER_MODEL, AlignmentSettings, PhoneRecognizer, align_utterance
 from .config import ANNOTATION_VERSION, Config
 from .journal import append, atomic_json, file_hash, recover
-from .text import (PHONE_SET, SYMBOL_TO_ID, UNK, VOICELESS, VOWEL_SET, Phonemized, frontend_fingerprint,
-                   frontend_identity, frontend_runtime, phonemize)
+from .text import (PHONE_SET, SYMBOL_TO_ID, UNK, VOICELESS, VOWEL_SET, Phonemized, dialect_for, diacritize_texts,
+                   frontend_fingerprint, frontend_identity, frontend_runtime, phonemize)
 
 SPLITS = ("train", "validation", "test")
 FRICATIVES = frozenset(("f", "θ", "s", "ʃ"))
@@ -55,23 +57,36 @@ def text_key(text):
     return hashlib.sha256(text.strip().encode()).hexdigest()
 
 
+def phoneme_key(row):
+    """Each voice is read with its own dialect's front end: the same text says different phonemes
+    for an MSA voice and a Saudi voice."""
+    return f"{row['text_hash']}:{dialect_for(row['speaker'])}"
+
+
 def phonemize_texts(rows, cache, workers=16, log=print):
+    """Phonemes per (text, dialect) of the rows' voices. The diacritizations used are saved next to
+    ``cache`` (diacritized_<dialect>.jsonl) for training and evaluation."""
     known = {}
     for record in recover(cache):
-        known[record["text_hash"]] = Phonemized(tuple(record["symbols"]), tuple(SYMBOL_TO_ID[s] for s in record["symbols"]),
-                                                tuple(record["stress"]), tuple(record["unknown"]))
+        known[record["key"]] = Phonemized(tuple(record["symbols"]), tuple(SYMBOL_TO_ID[s] for s in record["symbols"]),
+                                          tuple(record["stress"]), tuple(record["unknown"]))
     todo = {}
     for row in rows:
         if row["text_hash"] != text_key(row["text"]):
             raise ValueError(f"text hash mismatch for {row['id']}")
-        if row["text_hash"] not in known:
-            todo[row["text_hash"]] = row["text"]
+        key = phoneme_key(row)
+        if key not in known:
+            todo[key] = (row["text"], dialect_for(row["speaker"]))
     if todo:
+        for dialect in sorted({d for _, d in todo.values()}):
+            texts = [t for t, d in todo.values() if d == dialect]
+            count = diacritize_texts(texts, dialect, save=cache.parent / f"diacritized_{dialect}.jsonl")
+            log(f"diacritized {count} {dialect} phrases")
         log(f"phonemizing {len(todo)} distinct texts")
         with cache.open("a", encoding="utf-8") as stream, concurrent.futures.ThreadPoolExecutor(workers) as pool:
-            for key, result in zip(todo, pool.map(phonemize, todo.values())):
+            for key, result in zip(todo, pool.map(lambda job: phonemize(*job), todo.values())):
                 known[key] = result
-                append(stream, {"text_hash": key, "symbols": list(result.symbols), "stress": list(result.stress),
+                append(stream, {"key": key, "symbols": list(result.symbols), "stress": list(result.stress),
                                 "unknown": list(result.unknown)}, sync=False)
     return known
 
@@ -151,8 +166,10 @@ def main():
     parser.add_argument("--refine-band", type=int, default=4)
     parser.add_argument("--stage", default="ctc", help="Durations used for the final manifests: ctc or refined-<n>")
     parser.add_argument("--min-pause-frames", type=int, default=AlignmentSettings.min_pause_frames)
-    parser.add_argument("--max-weak-phone-fraction", type=float, default=0.25)
-    parser.add_argument("--min-token-probability", type=float, default=0.5)
+    # The recogniser is unsure of Arabic sounds it barely knows (ʕ ʔ ħ h, emphatics): a typical, well-aligned
+    # Saudi clip has 25-31% weak phones and a mean token probability of 0.50. These limits reject the tail only.
+    parser.add_argument("--max-weak-phone-fraction", type=float, default=0.42)
+    parser.add_argument("--min-token-probability", type=float, default=0.42)
     parser.add_argument("--max-phone-frames", type=int, default=70)
     parser.add_argument("--min-vowel-voiced", type=float, default=0.5)
     parser.add_argument("--min-phones-per-second", type=float, default=4.0)
@@ -176,6 +193,9 @@ def main():
         **frontend_runtime(), "aligner": {"model": ALIGNER_MODEL, "revision": recognizer.revision},
         "alignment": settings.to_dict(), "dataset_revision": args.dataset_revision, "limit": args.limit,
         "sources": {split: file_hash(args.features / (split + ".jsonl")) for split in args.splits},
+        # Diacritizations served from a cache instead of a fresh CATT run (e.g. the ones the replay audio was made from).
+        "diacritized": {name: file_hash(Path(os.environ[name])) if os.environ.get(name) else None
+                        for name in ("TINY_VOCA_DIACRITIZED", "TINY_VOCA_DIACRITIZED_SAUDI")},
     }
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -211,7 +231,7 @@ def main():
                 try:
                     if item["mel"].shape[0] != row["frames"]:
                         raise ValueError("frame count differs from the manifest")
-                    durations, qc = align_utterance(recognizer, phonemes[row["text_hash"]], item["wave"].numpy(),
+                    durations, qc = align_utterance(recognizer, phonemes[phoneme_key(row)], item["wave"].numpy(),
                                                     item["prosody"][:, 1].numpy(), config, settings)
                     record = {"id": row["id"], "ok": True, "durations": durations, "qc": qc}
                 except (ValueError, RuntimeError) as error:
@@ -239,7 +259,7 @@ def main():
                 for row in rows[split]:
                     if raw[split][row["id"]]["ok"]:
                         item = torch.load(args.features / row["path"], map_location="cpu", weights_only=True)
-                        items.append({"symbols": phonemes[row["text_hash"]].symbols, "durations": raw[split][row["id"]]["durations"],
+                        items.append({"symbols": phonemes[phoneme_key(row)].symbols, "durations": raw[split][row["id"]]["durations"],
                                       "mel": item["mel"], "speaker": config.speakers.index(row["speaker"]), "group": row["text_hash"]})
                         owners.append((split, row["id"]))
             log(f"refining {len(items)} alignments")
@@ -268,7 +288,7 @@ def main():
                     continue
                 if row["id"] not in voicing:
                     voicing[row["id"]] = torch.load(args.features / row["path"], map_location="cpu", weights_only=True)["prosody"][:, 1].numpy() > 0.5
-                found = boundary_offsets(phonemes[row["text_hash"]].symbols, stage[split][row["id"]], voicing[row["id"]])
+                found = boundary_offsets(phonemes[phoneme_key(row)].symbols, stage[split][row["id"]], voicing[row["id"]])
                 for kind, values in found.items():
                     collected[row["speaker"]][kind].extend(values)
         probe[name] = {voice: summarize_offsets(collected[voice]) for voice in config.speakers}
@@ -283,7 +303,7 @@ def main():
         accepted, rejected = [], []
         for row in rows[split]:
             record = raw[split][row["id"]]
-            result = phonemes[row["text_hash"]]
+            result = phonemes[phoneme_key(row)]
             if not record["ok"]:
                 rejected.append({"id": row["id"], "speaker": row["speaker"], "text": row["text"], "reasons": [record["reason"]]})
                 continue

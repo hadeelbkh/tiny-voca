@@ -23,18 +23,19 @@ def main():
     parser.add_argument("--split", default="validation")
     parser.add_argument("--per-voice", type=int, default=3)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--config", type=Path, help="Model config with the voices of the annotations")
     args = parser.parse_args()
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    c = Config()
+    c = Config.from_dict(json.loads(args.config.read_text())) if args.config else Config()
     rows = [json.loads(line) for line in (args.annotations / (args.split + ".jsonl")).read_text(encoding="utf-8").split("\n") if line.strip()]
     root = Path(json.loads((args.annotations / "annotations.json").read_text())["acoustic_root"])
     args.output.mkdir(parents=True, exist_ok=True)
     chosen = []
     for voice in c.speakers:
         mine = sorted((r for r in rows if r["speaker"] == voice), key=lambda r: (r["frames"], r["id"]))
-        chosen += [mine[int(q * (len(mine) - 1))] for q in np.linspace(0.15, 0.7, args.per_voice)]
+        chosen += [mine[int(q * (len(mine) - 1))] for q in np.linspace(0.15, 0.7, args.per_voice)] if mine else []
     index = []
     for row in chosen:
         stored = torch.load(root / row["path"], map_location="cpu", weights_only=True)
