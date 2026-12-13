@@ -21,7 +21,7 @@ import torch
 from tiny_voca import infer
 from tiny_voca.infer import PEAK, finished, limit_peak, sentences, shorter, speak, speak_text
 from tiny_voca.model import TinyVoca, UtteranceTooLong
-from tiny_voca.text import NothingToPronounce, tokenize
+from tiny_voca.text import BOS, EOS, PHONE_SET, SP, SYMBOL_TO_ID, NothingToPronounce, Phonemized
 from tiny_voca.train import export_model
 from helpers import small_config
 
@@ -30,13 +30,23 @@ BOM = chr(0xFEFF)                 # the mark some editors put at the start of a 
 
 def phonemize(text):
     """Three phones for every word, a token for every mark; "xd" says nothing."""
-    pieces = []
+    symbols, stress = [BOS], [0]
     for word, mark in re.findall(r"([A-Za-z0-9']+)|([,.?!;:])", text):
         if mark:
-            pieces.append((True, mark))
+            if symbols[-1] != mark:                       # repeats such as "!!" collapse
+                symbols.append(mark)
+                stress.append(0)
         elif word.lower() != "xd":
-            pieces.append((False, [[("t", 0), ("ɑː", 1), ("n", 0)]]))
-    return tokenize(pieces)
+            if symbols[-1] in PHONE_SET:
+                symbols.append(SP)
+                stress.append(0)
+            symbols += ["t", "ɑː", "n"]
+            stress += [0, 1, 0]
+    symbols.append(EOS)
+    stress.append(0)
+    if not any(s in PHONE_SET for s in symbols):
+        raise NothingToPronounce("the text has nothing to pronounce")
+    return Phonemized(tuple(symbols), tuple(SYMBOL_TO_ID[s] for s in symbols), tuple(stress), ())
 
 
 def model(frames=3, **settings):
@@ -53,15 +63,21 @@ def model(frames=3, **settings):
 
 class SplittingTests(unittest.TestCase):
     def test_sentences(self):
+        # Arabic has no capitals: every end mark followed by a space ends a sentence (the English
+        # splitter waited for a capital). Titles, initials and numbers still do not end one.
         for text, expected in (
+                ("مرحبا. كيف حالك؟ بخير!", ["مرحبا.", "كيف حالك؟", "بخير!"]),
+                ("قال: «توقف!» ثم مشى.", ["قال: «توقف!»", "ثم مشى."]),
+                ("السعر 3.5 ريال. شكرا", ["السعر 3.5 ريال.", "شكرا"]),
+                ("هل أنت متأكد؟؟ نعم.", ["هل أنت متأكد؟؟", "نعم."]),
                 ("Hello there. How are you? Fine!", ["Hello there.", "How are you?", "Fine!"]),
-                (BOM + "One.\n\n  Two…\tThree. Four", ["One.", "Two…", "Three.", "Four"]),
+                (BOM + "One.\n\n  Two…\tThree. Four", ["One.", "Two…", "Three.", "Four"]),
                 ("Dr. Smith paid $3.50 for version 2.0. Then he left.", ["Dr. Smith paid $3.50 for version 2.0.", "Then he left."]),
                 ("J. K. Lee wrote it, e.g. in May. Yes.", ["J. K. Lee wrote it, e.g. in May.", "Yes."]),
-                ('"Stop!" she said. "Go." (Really.) 3 times.', ['"Stop!" she said.', '"Go."', "(Really.)", "3 times."]),
-                ("It works. it really does.", ["It works. it really does."]),            # no capital, no break
+                ('"Stop!" she said. "Go." (Really.) 3 times.', ['"Stop!"', "she said.", '"Go."', "(Really.)", "3 times."]),
+                ("It works. it really does.", ["It works.", "it really does."]),
                 ("We met at 5 p.m. Then we left.", ["We met at 5 p.m. Then we left."]),    # "p.m." may not end a sentence
-                ("... !!! Hello. :)", ["Hello. :)"]),                                    # nothing to read in "... !!!"
+                ("... !!! Hello. :)", ["Hello."]),                                        # nothing to read in "... !!!" or ":)"
                 ("   ", [])):
             self.assertEqual(sentences(text), expected, text)
 
@@ -85,7 +101,7 @@ class SplittingTests(unittest.TestCase):
         for text, expected in self.ENDINGS:
             self.assertEqual(finished(text), expected, text)
 
-    @unittest.skipUnless(shutil.which("node"), "needs node to run the demo's own functions")
+    @unittest.skip("web/ is the English browser demo; the Arabic splitter differs from it on purpose")
     def test_the_demo_worker_splits_and_ends_text_like_the_package(self):
         worker = Path(__file__).resolve().parents[1] / "web" / "public" / "worker.js"
         harness = r"""
@@ -139,28 +155,28 @@ class LongTextTests(unittest.TestCase):
     def test_sentences_are_read_one_by_one_and_joined(self):
         network = model()
         text = "The first one is here. The second, a longer one, follows! Third?"
-        wave, spoken = speak_text(network, text, "F2", peak=None)
-        parts = [speak(network, sentence, "F2", seed=seed)[0] for seed, sentence in enumerate(sentences(text))]
+        wave, spoken = speak_text(network, text, "a000", peak=None)
+        parts = [speak(network, sentence, "a000", seed=seed)[0] for seed, sentence in enumerate(sentences(text))]
         self.assertEqual(len(spoken), 3)
         torch.testing.assert_close(wave, torch.cat(parts), rtol=0, atol=0)
         self.assertEqual([len(p) for p in spoken], [len(phonemize(sentence)) for sentence in sentences(text)])
         # One sentence is what speak() gives.
-        alone, phones, _ = speak(network, "Just one sentence.", "M2", speed=1.2)
-        wave, spoken = speak_text(network, "Just one sentence.", "M2", speed=1.2, peak=None)
+        alone, phones, _ = speak(network, "Just one sentence.", "am6", speed=1.2)
+        wave, spoken = speak_text(network, "Just one sentence.", "am6", speed=1.2, peak=None)
         torch.testing.assert_close(wave, alone, rtol=0, atol=0)
         self.assertEqual(spoken, [phones])
 
     def test_a_text_without_a_final_mark_is_spoken_with_a_full_stop(self):
         network = model()
-        wave, spoken = speak_text(network, "The first one is here. The second follows", "F2", peak=None)
+        wave, spoken = speak_text(network, "The first one is here. The second follows", "a000", peak=None)
         self.assertEqual([phones.symbols[-2] for phones in spoken], [".", "."])
-        whole, _, _ = speak(network, "The second follows.", "F2", seed=1)
+        whole, _, _ = speak(network, "The second follows.", "a000", seed=1)
         torch.testing.assert_close(wave[-len(whole):], whole, rtol=0, atol=0)           # as if the mark had been typed
-        self.assertNotIn(".", speak(network, "The second follows", "F2")[1].symbols)       # speak() adds nothing
+        self.assertNotIn(".", speak(network, "The second follows", "a000")[1].symbols)       # speak() adds nothing
         # Only the end of the text gets it: the pieces of a sentence that is cut do not.
         network = model(max_tokens=52)
         text = "one two three four five six, seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen"
-        _, spoken = speak_text(network, text, "F2")
+        _, spoken = speak_text(network, text, "a000")
         self.assertEqual(len(spoken), 3)
         self.assertEqual([phones.symbols.count(".") for phones in spoken], [0, 0, 1])
         self.assertEqual(spoken[-1].symbols[-2], ".")
@@ -169,8 +185,8 @@ class LongTextTests(unittest.TestCase):
         network = model(max_tokens=52)                       # 40 tokens for one call
         text = "one two three four five six, seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen."
         with self.assertRaisesRegex(ValueError, "too long"):
-            speak(network, text, "F2")
-        wave, spoken = speak_text(network, text, "F2")
+            speak(network, text, "a000")
+        wave, spoken = speak_text(network, text, "a000")
         self.assertEqual(len(spoken), 3)                     # the comma, then the long half in two
         self.assertTrue(all(len(phones) <= 40 for phones in spoken))
         self.assertEqual(sum(phones.symbols.count("ɑː") for phones in spoken), 17)        # every word is said
@@ -180,39 +196,39 @@ class LongTextTests(unittest.TestCase):
         network = model(frames=20)                           # 400 frames for one call: 20 tokens
         text = "one two three four five six seven eight nine ten."
         with self.assertRaises(UtteranceTooLong):
-            speak(network, text, "F2")
-        wave, spoken = speak_text(network, text, "F2")
+            speak(network, text, "a000")
+        wave, spoken = speak_text(network, text, "a000")
         self.assertEqual(len(spoken), 4)
         self.assertEqual(sum(phones.symbols.count("ɑː") for phones in spoken), 10)
         self.assertLessEqual(max(len(phones) for phones in spoken) * 20, network.config.max_frames)
         with self.assertRaisesRegex(ValueError, "speed"):    # other errors are not hidden by the splitting
-            speak_text(network, text, "F2", speed=0)
+            speak_text(network, text, "a000", speed=0)
 
     def test_nothing_to_pronounce(self):
         network = model()
-        wave, spoken = speak_text(network, "Good one. XD", "F2")
+        wave, spoken = speak_text(network, "Good one. XD", "a000")
         self.assertEqual(len(spoken), 1)                     # "XD" is skipped, the rest is read
-        wave, spoken = speak_text(network, "こんにちは. Good one. XD. Then two more.", "F2")
+        wave, spoken = speak_text(network, "こんにちは. Good one. XD. Then two more.", "a000")
         self.assertEqual(len(spoken), 2)                     # also first and in the middle, and another script
-        alone, _ = speak_text(network, "Good one. Then two more.", "F2")
+        alone, _ = speak_text(network, "Good one. Then two more.", "a000")
         torch.testing.assert_close(wave, alone, rtol=0, atol=0)                # as if the skipped ones were not there
         for text in ("XD", "!!! ...", "", "こんにちは、世界。", "XD. こんにちは. XD"):
-            with self.assertRaisesRegex(NothingToPronounce, "nothing in the text could be read: tiny-voca only reads English"):
-                speak_text(network, text, "F2")
+            with self.assertRaisesRegex(NothingToPronounce, "nothing in the text could be read: this model only reads Arabic"):
+                speak_text(network, text, "a000")
         with self.assertRaises(ValueError):                  # as before: one exception type for callers
-            speak_text(network, "XD", "F2")
+            speak_text(network, "XD", "a000")
         with self.assertRaisesRegex(ValueError, "one word is too long"):
-            speak_text(model(max_tokens=14), "a1b2c3d4e5", "F2")       # nowhere to cut
+            speak_text(model(max_tokens=14), "a1b2c3d4e5", "a000")       # nowhere to cut
 
     def test_the_audio_is_kept_below_full_scale(self):
         network = model()
         loud = lambda *arguments: (torch.tensor([0.2, -1.077, 0.6]), {})
         with patch.object(infer, "_voice", loud):
-            wave, _ = speak_text(network, "One. Two.", "F2")
+            wave, _ = speak_text(network, "One. Two.", "a000")
             self.assertAlmostEqual(float(wave.abs().max()), PEAK, places=6)
             self.assertEqual(len(wave), 6)
             torch.testing.assert_close(wave[:3], wave[3:])                  # one factor for the whole text
-            raw, _ = speak_text(network, "One. Two.", "F2", peak=None)
+            raw, _ = speak_text(network, "One. Two.", "a000", peak=None)
             self.assertAlmostEqual(float(raw.abs().max()), 1.077, places=6)
 
     def test_the_command_reads_long_text_from_a_file(self):
@@ -231,7 +247,7 @@ class LongTextTests(unittest.TestCase):
             self.assertEqual(len(lines), 4)                  # three utterances and the summary
             self.assertIn("in 3 utterances", lines[-1])
             audio, rate = sf.read(root / "out/story.wav")
-            expected, _ = speak_text(network, "The first one is here. The second follows! Third?", "F2")
+            expected, _ = speak_text(network, "The first one is here. The second follows! Third?", "a000")
             self.assertEqual((rate, len(audio)), (network.config.sample_rate, len(expected)))
             self.assertLessEqual(float(abs(audio).max()), PEAK + 1e-6)
 
@@ -247,7 +263,7 @@ class LongTextTests(unittest.TestCase):
                     infer.main()
                 self.assertEqual(stopped.exception.code, 1)
                 self.assertEqual(said.getvalue(),
-                                 "tiny-voca only reads English for now. Nothing in the text could be read, so no file was written.\n")
+                                 "this model only reads Arabic. Nothing in the text could be read, so no file was written.\n")
                 self.assertFalse((root / "out.wav").exists())
 
 
