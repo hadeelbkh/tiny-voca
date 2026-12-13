@@ -26,12 +26,17 @@ The English front end is kept as `src/tiny_voca/text_english.py` for reference; 
 9. Evaluation: MSA/Saudi voice × MSA/Saudi front end, MSA regression, ASR, listening test.
 10. Release.
 
-## Known test status
+## Test status
 
-`test_model`, `test_data`, `test_alignment`, `test_export` and `test_export_optimized` pass. `test_data` checks the
-pinned English fingerprints with the original English voices (F2, M2), so the feature format itself is unchanged.
-`test_infer`, `test_frontend` and `test_frontend_own` still test the English front end (`tokenize`, `canonical`, the
-espeak switch) and are replaced by Arabic and Saudi front-end tests with the checkpoint adapter (step 7).
+All test files pass (`python -m unittest discover -s tests` with `PYTHONPATH=src:tests`).
+
+* `test_frontend` tests the MSA and Saudi front ends with hand-given diacritics (no CATT needed): the symbol
+  order, the voice dialects, the Saudi rules (ق → ɡ, aj/aw → eː/oː), stress, and the lexicon.
+* `test_data` checks the pinned English fingerprints with the original English voices (F2, M2), so the feature
+  format itself is unchanged.
+* `test_infer` uses Arabic sentence splitting (no capitals: any end mark ends a sentence).
+* Skipped: two checks of the English browser demo in `web/` (its voices and its splitter).
+* Removed: `test_frontend_own` (the switch between the English espeak and own phonemizers, gone in this fork).
 
 ## Alignment notes
 

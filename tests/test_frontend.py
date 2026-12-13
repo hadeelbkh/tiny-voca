@@ -1,83 +1,76 @@
-import shutil
-import unittest
-from unittest.mock import patch
+"""MSA and Saudi front ends. The diacritics are given by hand, so the CATT models are not needed."""
 
+import unittest
+
+from tiny_voca import arabic_frontend as af
+from tiny_voca import saudi_frontend as sf
 from tiny_voca import text
 from tiny_voca.config import Config
-from tiny_voca.text import (BOS, EOS, PHONE_SET, PHONES, SP, SYMBOLS, SYMBOL_TO_ID, UNK, canonical, chunks, frontend_fingerprint,
-                            normalize_text, parse_espeak, phonemize, tokenize)
 
-ESPEAK = shutil.which("espeak-ng")
+LEXICON = {"الوقت": ("l", "w", "a", "ɡ", "t"), "سيارة": ("s", "a", "j", "j", "aː", "r", "a")}
 
 
-class FrontEndTests(unittest.TestCase):
-    def test_inventory_is_consistent_with_the_model_vocabulary(self):
-        self.assertEqual(len(SYMBOLS), len(set(SYMBOLS)))
-        self.assertEqual(Config().vocab_size, len(SYMBOLS))
-        self.assertEqual(SYMBOL_TO_ID["<pad>"], 0)
-        self.assertEqual(len(PHONES), 59)
-        with self.assertRaises(ValueError):
-            Config(vocab_size=259)     # the byte vocabulary is gone
+def phones(result):
+    return " ".join(p.p for p in result.phones)
 
-    def test_chunks_keep_numbers_contractions_and_abbreviations(self):
-        pieces = list(chunks(normalize_text("Dr. Smith can't pay 3.14 at 3:45 for 1,000 U.S. days, right?")))
-        self.assertEqual([p for punctuation, p in pieces if punctuation], [".", ",", "?"])
-        self.assertIn("3.14 at 3:45 for 1,000 U.S", pieces[0][1])
-        self.assertEqual(normalize_text("“Wait…”  he said -- ‘no’ [aside]..."), '"Wait…" he said — \'no\' (aside)…')
 
-    def test_separated_espeak_output_becomes_phones_with_stress_features(self):
-        words = parse_espeak("h_ə_l_ˈoʊ w_ˈɜː_l_d\nð_ˌɛ_m æ_z__\n")
-        self.assertEqual(words[0], [("h", 0), ("ə", 0), ("l", 0), ("oʊ", 1)])
-        self.assertEqual(words[2], [("ð", 0), ("ɛ", 2), ("m", 0)])
-        self.assertEqual(words[3], [("æ", 0), ("z", 0)])               # empty units are dropped
-        result = tokenize([(True, '"'), (False, words[:2]), (True, ","), (True, ","), (False, words[2:]), (True, "?")])
-        self.assertEqual(result.symbols, (BOS, '"', "h", "ə", "l", "oʊ", SP, "w", "ɜː", "l", "d", ",", "ð", "ɛ", "m", SP, "æ", "z", "?", EOS))
-        self.assertEqual(result.stress, (0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0))
-        self.assertEqual(result.ids, tuple(SYMBOL_TO_ID[s] for s in result.symbols))
-        self.assertTrue(all(s in PHONE_SET or s in SYMBOLS for s in result.symbols))
-        # Stress is never a token, so nothing but phones, pauses and punctuation needs frames.
-        self.assertNotIn("ˈ", "".join(result.symbols))
+class InventoryTests(unittest.TestCase):
+    def test_the_saudi_symbols_come_after_the_msa_ones(self):
+        # v2.1 was trained on the first 49 symbols; their ids must not move.
+        self.assertEqual(len(text.SYMBOLS), 52)
+        self.assertEqual(text.SYMBOLS[-3:], ("ɡ", "eː", "oː"))
+        self.assertEqual(Config().vocab_size, len(text.SYMBOLS))
+        for symbol in ("ɡ", "eː", "oː"):
+            self.assertIn(symbol, text.PHONE_SET)
+        self.assertIn("eː", text.VOWEL_SET)
 
-    def test_out_of_inventory_phones_fall_back_or_are_reported(self):
-        self.assertEqual(canonical("r"), ("ɹ",))
-        self.assertEqual(canonical("ɛː"), ("ɛ",))
-        self.assertEqual(canonical("ɑ̃"), ("ɑː",))
-        self.assertIsNone(canonical("ʘ"))
-        result = tokenize([(False, [[("ts", 0), ("ʘ", 0), ("aʊɚ", 1)]])])
-        self.assertEqual(result.symbols, (BOS, "t", "s", UNK, "aʊ", "ɚ", EOS))
-        self.assertEqual(result.stress, (0, 0, 0, 0, 1, 0, 0))
-        self.assertEqual(result.unknown, ("ʘ",))
-        with self.assertRaises(ValueError):
-            tokenize([(True, ".")])
+    def test_each_voice_speaks_its_dialect(self):
+        self.assertEqual(text.dialect_for("sara"), "saudi")
+        self.assertEqual(text.dialect_for("salman"), "saudi")
+        self.assertEqual(text.dialect_for("a000"), "arabic")
+        with self.assertRaisesRegex(ValueError, "dialect must be one of"):
+            text.phonemize("مرحبا", "egyptian")
 
-    def test_fingerprint_tracks_inventory_and_version(self):
-        baseline = frontend_fingerprint()
-        with patch.object(text, "FRONTEND_VERSION", 999):
-            self.assertNotEqual(frontend_fingerprint(), baseline)
-        with patch.object(text, "SYMBOLS", SYMBOLS + ("new",)):
-            self.assertNotEqual(frontend_fingerprint(), baseline)
+    def test_the_lexicon_is_part_of_the_front_end_identity(self):
+        self.assertGreater(len(sf.lexicon()), 1000)
+        self.assertEqual(text.frontend_identity()["saudi_lexicon"], sf.lexicon_hash())
+        for entry in sf.lexicon().values():
+            self.assertTrue(set(entry) <= sf.PHONES, entry)
 
-    @unittest.skipUnless(ESPEAK, "requires the espeak-ng executable")
-    def test_real_espeak_keeps_the_last_phoneme_of_every_clause(self):
-        # Regression: without a final newline eSpeak NG 1.51 dropped the last character
-        # ("lips" -> l ɪ p, "away" -> ɐ w æ), corrupting 98% of the old training rows.
-        self.assertEqual(phonemize("your Majesty's own lips").symbols[-4:], ("ɪ", "p", "s", EOS))
-        self.assertEqual(phonemize("right away").symbols[-2:], ("eɪ", EOS))
-        self.assertEqual(phonemize("Hello").symbols[1:-1], ("h", "ə", "l", "oʊ"))
-        result = phonemize("My choice, go! Is it déjà vu?")
-        self.assertEqual([s for s in result.symbols if s in ",!?"], [",", "!", "?"])
-        self.assertEqual(result.unknown, ())
-        self.assertNotEqual(phonemize("You did.").ids, phonemize("You did?").ids)
-        self.assertEqual(phonemize("You did.").ids, phonemize(" You  did. ").ids)
 
-    @unittest.skipUnless(ESPEAK, "requires the espeak-ng executable")
-    def test_real_espeak_units_are_inventory_phones(self):
-        sample = ("The button on the bottle was a little better than the water. Dr. Smith paid 3.14 dollars for the car "
-                  "near the fire; she read the book I read yesterday, and the poor tour guide heard pure joy!")
-        result = phonemize(sample)
-        self.assertEqual(result.unknown, ())
-        self.assertGreater(len(set(result.symbols) & PHONE_SET), 30)
-        self.assertEqual(sum(result.stress[i] > 0 and s not in PHONE_SET for i, s in enumerate(result.symbols)), 0)
+class SaudiRuleTests(unittest.TestCase):
+    def test_qaf_is_g_in_saudi_and_q_in_msa(self):
+        self.assertEqual(phones(sf.phonemize("قال", ["قَالَ"], entries={})), "^ ɡ aː l $")
+        self.assertEqual(phones(af.phonemize("قال", ["قَالَ"])), "^ q ɑː l $")
+
+    def test_diphthongs_become_long_vowels_only_before_a_consonant(self):
+        self.assertEqual(sf.monophthongs(["b", "a", "j", "t"]), ["b", "eː", "t"])
+        self.assertEqual(sf.monophthongs(["j", "a", "w", "m"]), ["j", "oː", "m"])
+        self.assertEqual(sf.monophthongs(["l", "a", "w"]), ["l", "a", "w"])                  # word end: law
+        self.assertEqual(sf.monophthongs(["h", "a", "j", "a"]), ["h", "a", "j", "a"])        # before a vowel
+        self.assertEqual(sf.monophthongs(["s", "a", "j", "j", "aː"]), ["s", "a", "j", "j", "aː"])  # doubled j
+        self.assertEqual(phones(sf.phonemize("بيت", ["بَيْت"], entries={})), "^ b eː t $")
+
+    def test_long_monophthongs_make_a_heavy_syllable(self):
+        self.assertEqual(sf.syllable_stress(["m", "a", "k", "eː", "n", "a"]), 3)            # heavy penult: stressed
+        self.assertEqual(sf.syllable_stress(["m", "a", "k", "a", "n", "a"]), 1)             # light penult: antepenult
+
+
+class LexiconTests(unittest.TestCase):
+    def test_the_lexicon_wins_over_the_rules(self):
+        self.assertEqual(phones(sf.phonemize("الوقت", ["اَلْوَقْتُ"], entries=LEXICON)), "^ ʔ a l w a ɡ t $")
+
+    def test_an_article_after_a_consonant_gets_a_helping_vowel(self):
+        self.assertEqual(phones(sf.phonemize("كم الوقت", ["كَمْ اَلْوَقْتُ"], entries=LEXICON)), "^ k a m i   l w a ɡ t $")
+
+    def test_a_proclitic_in_front_of_a_lexicon_word(self):
+        self.assertEqual(phones(sf.phonemize("وسيارة", ["وَسَيَّارَة"], entries=LEXICON)), "^ w a s a j j aː r ɑ $")
+
+    def test_entries_are_stored_without_context_vowels(self):
+        # The article's ʔa is added at the start of a phrase; a final short vowel after a consonant
+        # letter is a helping vowel from the sentence. A vowel the spelling ends in is kept.
+        self.assertEqual(sf.canonical_entry(["ʔ", "a", "l", "w", "a", "ɡ", "t", "u"], "الوقت"), ("l", "w", "a", "ɡ", "t"))
+        self.assertEqual(sf.canonical_entry(["s", "a", "j", "j", "aː", "r", "a"], "سيارة"), ("s", "a", "j", "j", "aː", "r", "a"))
 
 
 if __name__ == "__main__":
