@@ -124,6 +124,21 @@ def _diacritized(phrases, dialect="arabic"):
     return [cache[p] for p in phrases]
 
 
+def diacritize_texts(texts, dialect, save=None):
+    """Diacritize every phrase of ``texts`` in one batched CATT call (later ``phonemize`` calls hit the cache).
+    With ``save``: write the diacritizations of these phrases there ({"p", "d"} jsonl, the ``TINY_VOCA_DIACRITIZED``
+    format), so training and evaluation can read exactly the vowels that were aligned."""
+    phrases = list(dict.fromkeys(p for t in texts for p, _ in af.split_phrases(t)))
+    done = _diacritized(phrases, dialect)
+    if save:
+        temporary = str(save) + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as f:
+            for p, d in zip(phrases, done):
+                f.write(json.dumps({"p": p, "d": d}, ensure_ascii=False) + "\n")
+        os.replace(temporary, save)
+    return len(phrases)
+
+
 def phonemize(text, dialect=None):
     """text -> Phonemized. ``dialect``: "arabic" (MSA) or "saudi"; default: the process front end."""
     dialect = dialect or _frontend

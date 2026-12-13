@@ -28,6 +28,17 @@ The English front end is kept as `src/tiny_voca/text_english.py` for reference; 
 
 ## Known test status
 
-`test_model` (14/15), `test_export`, `test_export_optimized` pass with the Arabic front end. The remaining tests
-check English-specific values (English phoneme strings, fixed hashes of the English feature setup, the English
-phonemizer) and are updated as the matching code changes (alignment in step 6).
+`test_model`, `test_data`, `test_alignment`, `test_export` and `test_export_optimized` pass. `test_data` checks the
+pinned English fingerprints with the original English voices (F2, M2), so the feature format itself is unchanged.
+`test_infer`, `test_frontend` and `test_frontend_own` still test the English front end (`tokenize`, `canonical`, the
+espeak switch) and are replaced by Arabic and Saudi front-end tests with the checkpoint adapter (step 7).
+
+## Alignment notes
+
+* Each row is phonemized with its voice's dialect (`VOICE_DIALECTS`); the phoneme cache key is (text, dialect).
+* All CATT output is computed in one batch per dialect and saved next to the annotations
+  (`diacritized_<dialect>.jsonl`). The MSA replay must be annotated with `TINY_VOCA_DIACRITIZED` pointing at the
+  file `make_replay.py` wrote, so its phonemes are the ones the audio was made from.
+* Gate limits are set for Arabic: the recogniser is unsure of ʕ ʔ ħ h and the emphatics, so a typical, well-aligned
+  Saudi clip has 25–31% weak phones. With `--max-weak-phone-fraction 0.42 --min-token-probability 0.42` 96% of the
+  Saudi validation clips pass (the English limits 0.25 / 0.5 kept 35%); alignment plots confirm the boundaries.

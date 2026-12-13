@@ -25,13 +25,18 @@ from helpers import small_config, write_annotations
 REAL_LEGACY_FEATURES = "8b1517b100ff83bbd732952b23880cef2d6e761e3f8e996aa0e9d5373e095ee1"
 
 
+def english_config():
+    """The configuration of that corpus: the default one with its two voices (the defaults are now Arabic)."""
+    return replace(Config(), speakers=("F2", "M2"))
+
+
 class DataTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
 
     def test_existing_acoustic_features_stay_compatible_while_tokens_are_versioned_separately(self):
-        c = Config()
+        c = english_config()
         self.assertEqual(c.legacy_feature_fingerprint, REAL_LEGACY_FEATURES)
         changed = replace(c, channels=128, dropout=0.2, acoustic_layers=3, cep_causal=64)
         self.assertEqual(c.acoustic_fingerprint, changed.acoustic_fingerprint)      # model changes reuse features
@@ -95,12 +100,12 @@ class DataTests(unittest.TestCase):
                 AnnotatedDataset(legacy, c)
             # The annotation step itself accepts those feature files (audio only) and current ones.
             (Path(directory) / "train.preparation.json").write_text(json.dumps({"complete": True}))
-            rows = [{"id": "a", "features": REAL_LEGACY_FEATURES, "speaker": "F2"}, {"id": "b", "acoustic": Config().acoustic_fingerprint, "speaker": "M2"}]
+            rows = [{"id": "a", "features": REAL_LEGACY_FEATURES, "speaker": "F2"}, {"id": "b", "acoustic": english_config().acoustic_fingerprint, "speaker": "M2"}]
             legacy.write_text("".join(json.dumps(r) + "\n" for r in rows))
-            self.assertEqual(len(load_acoustic_rows(Path(directory), "train", Config())), 2)
+            self.assertEqual(len(load_acoustic_rows(Path(directory), "train", english_config())), 2)
             legacy.write_text(json.dumps({"id": "a", "features": "something-else", "speaker": "F2"}) + "\n")
             with self.assertRaisesRegex(ValueError, "compatible audio/DSP"):
-                load_acoustic_rows(Path(directory), "train", Config())
+                load_acoustic_rows(Path(directory), "train", english_config())
 
     def test_unicode_separators_are_not_record_boundaries_and_journals_recover(self):
         c = small_config()
@@ -174,7 +179,7 @@ class DataTests(unittest.TestCase):
         import pyarrow.parquet as pq
         import soundfile as sf
         from tiny_voca.prepare import extract, prepare_split
-        c = Config()
+        c = english_config()
         time = np.arange(12000) / 24000
 
         def audio(rate):

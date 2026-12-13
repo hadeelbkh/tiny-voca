@@ -41,7 +41,7 @@ class AlignmentTests(unittest.TestCase):
             token_spans(np.zeros((2, 3), dtype=np.float32), [1, 1])     # a repeat needs a blank between
 
     def test_durations_follow_emission_onsets_and_cover_every_frame(self):
-        symbols = ("<bos>", "h", "aɪ", "<sp>", "ð", "ɛɹ", ",", "<sp>", "t", "uː", ".", "<eos>")
+        symbols = ("<bos>", "h", "aː", "<sp>", "ð", "a", ",", "<sp>", "t", "uː", ".", "<eos>")
         # Emission frames (20 ms each) of the six phones; a long gap before "t" holds a pause.
         spans = [(10, 10), (15, 16), (30, 30), (34, 34), (70, 70), (75, 75)]
         frames = 190
@@ -59,13 +59,13 @@ class AlignmentTests(unittest.TestCase):
         self.assertEqual(durations[7], 0)
         self.assertEqual(durations[10], 0)                       # final punctuation: EOS owns trailing silence
         self.assertEqual(durations[11], 20)
-        # "aɪ" starts 19 ms before its first emission frame (15 * 20 ms) and lasts to the next onset.
+        # "aː" starts 19 ms before its first emission frame (15 * 20 ms) and lasts to the next onset.
         start = int(np.ceil((15 * 0.02 + SETTINGS.onset_offset_seconds) * RATE / HOP))
         self.assertEqual(int(durations[:2].sum()), start)
         self.assertEqual(int(durations[:3].sum()), int(np.ceil((30 * 0.02 + SETTINGS.onset_offset_seconds) * RATE / HOP)))
 
     def test_short_silences_stay_with_phones_and_bad_input_is_rejected(self):
-        symbols = ("<bos>", "æ", "t", "<sp>", "eɪ", "t", "<eos>")
+        symbols = ("<bos>", "a", "t", "<sp>", "iː", "t", "<eos>")
         spans = [(5, 5), (12, 12), (22, 22), (30, 30)]
         silent = np.zeros(80, dtype=bool)
         silent[28:32] = True                                     # a 4-frame stop closure is not a pause
