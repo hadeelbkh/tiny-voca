@@ -34,7 +34,8 @@ VOICE_TABLES = ("voices.weight", "frame_voices.weight")
 def voice_profiles(root, split, per_voice=40):
     """Per voice: median log pitch of voiced frames and the mean log-mel spectrum (from prepared features)."""
     rows = defaultdict(list)
-    for manifest in sorted(root.glob(f"*/{split}.jsonl")) + sorted(root.glob(f"{split}.jsonl")):
+    merged = root / f"{split}.jsonl"
+    for manifest in [merged] if merged.exists() else sorted(root.glob(f"*/{split}.jsonl")):
         for line in manifest.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 row = json.loads(line)
@@ -47,12 +48,13 @@ def voice_profiles(root, split, per_voice=40):
             voiced = item["prosody"][:, 1] > 0.5
             pitch.append(item["prosody"][voiced, 0])
             mel.append(item["mel"][voiced].mean(0))
-        profiles[voice] = (float(torch.cat(pitch).median()), torch.stack(mel).mean(0))
+        envelope = torch.stack(mel).mean(0)
+        profiles[voice] = (float(torch.cat(pitch).median()), envelope - envelope.mean())   # shape, not loudness
     return profiles
 
 
 def suggest(profiles, new_voices, old_voices):
-    """Closest MSA voice: pitch difference (log scale) plus spectral-envelope distance."""
+    """Closest MSA voice: pitch difference (log scale) plus the distance of the level-free spectral envelopes."""
     choice = {}
     for voice in new_voices:
         pitch, mel = profiles[voice]
