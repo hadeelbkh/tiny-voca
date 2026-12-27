@@ -8,6 +8,7 @@ heard, and one training clip that contains the word. Choices already written in 
 """
 
 import argparse
+import difflib
 import re
 from pathlib import Path
 
@@ -23,8 +24,18 @@ HEADER = """# Saudi lexicon review: the {n} most frequent words the recordings c
 #   phonemes separated by spaces, if neither is right (same symbols as the options)
 #   -      leave the word to the automatic rules
 # Leave "choice" empty to skip a word (option A is used).
+# "A → B" = the only part where the two options differ ("(none)" = that sound is missing in that option).
 # heard = what the phoneme recogniser heard (noisy: it often misses ʕ ʔ h). example = a training clip with the word.
 """
+
+
+def difference(a, b):
+    """What changes from option A to option B, e.g. "oː → uː" or "a → (none)"."""
+    a, b, parts = a.split(), b.split(), []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b).get_opcodes():
+        if op != "equal":
+            parts.append(f"{' '.join(a[i1:i2]) or '(none)'} → {' '.join(b[j1:j2]) or '(none)'}")
+    return " ; ".join(parts)
 
 
 def main():
@@ -56,6 +67,7 @@ def main():
         clip_id, text = examples.get(r.word, ("", ""))
         rows.append({
             "word": r.word, "A": r.best, "B": r.runner_up, "choice": earlier.get(r.word, ""),
+            "A → B": difference(r.best, r.runner_up),
             "count": r.count, "heard": r.heard.split(" | ")[0], "clip": clip_id, "example": text[:110],
         })
     with args.output.open("w", encoding="utf-8") as stream:
