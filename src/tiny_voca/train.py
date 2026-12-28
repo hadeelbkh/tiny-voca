@@ -268,6 +268,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train", type=Path, required=True, help="Annotation manifest (train.jsonl)")
     parser.add_argument("--validation", type=Path, required=True)
+    parser.add_argument("--acoustic-root", type=Path, help="Feature directory, if it moved since annotation (e.g. on a rented machine)")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--config", type=Path)
     parser.add_argument("--device", default="cuda")
@@ -337,8 +338,8 @@ def main():
     torch.manual_seed(args.seed)
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
-    train = AnnotatedDataset(args.train, c, voiced_vowels=not args.recorded_voicing)
-    validation = AnnotatedDataset(args.validation, c, voiced_vowels=not args.recorded_voicing)
+    train = AnnotatedDataset(args.train, c, args.acoustic_root, voiced_vowels=not args.recorded_voicing)
+    validation = AnnotatedDataset(args.validation, c, args.acoustic_root, voiced_vowels=not args.recorded_voicing)
     check_leakage(train, validation)
     if train.annotation != validation.annotation:
         raise ValueError("train and validation manifests come from different annotation runs")
