@@ -63,6 +63,11 @@ class LexiconTests(unittest.TestCase):
     def test_an_article_after_a_consonant_gets_a_helping_vowel(self):
         self.assertEqual(phones(sf.phonemize("كم الوقت", ["كَمْ اَلْوَقْتُ"], entries=LEXICON)), "^ k a m i   l w a ɡ t $")
 
+    def test_ala_joins_a_following_article(self):
+        entries = {**LEXICON, "على": ("ʕ", "a", "l", "a")}
+        self.assertEqual(phones(sf.phonemize("على الوقت", ["عَلَى اَلْوَقْتِ"], entries=entries)), "^ ʕ a   l w a ɡ t $")
+        self.assertEqual(phones(sf.phonemize("على سيارة", ["عَلَى سَيَّارَة"], entries=entries)), "^ ʕ a l a   s a j j aː r ɑ $")
+
     def test_a_proclitic_in_front_of_a_lexicon_word(self):
         self.assertEqual(phones(sf.phonemize("وسيارة", ["وَسَيَّارَة"], entries=LEXICON)), "^ w a s a j j aː r ɑ $")
 

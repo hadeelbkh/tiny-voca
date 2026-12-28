@@ -40,6 +40,8 @@ CONSONANTS = sorted(set(af.CONSONANTS) | set(NEW_CONSONANTS))
 PHONES = set(CONSONANTS) | set(VOWELS)
 LEXICON_PATH = Path(os.environ.get("TINY_VOCA_SAUDI_LEXICON", Path(__file__).with_name("lexicon") / "saudi.tsv"))
 PROCLITICS = (("و", ["w", "a"]), ("ف", ["f", "a"]), ("ب", ["b", "i"]), ("ل", ["l", "i"]), ("ك", ["k", "a"]))
+# Words that shrink and join a following article in connected speech: "على الإزعاج" is said ʕa-lʔizʕaːdʒ.
+CONTRACTED_BEFORE_ARTICLE = {"على": ("ʕ", "a")}
 _HARAKAT = re.compile(r"[ً-ْٰ]")
 
 
@@ -195,6 +197,9 @@ def phonemize(text, diacritized=None, entries=None):
             phones, wasl, source = word_phones(w, d, j == 0, entries)
             words.append([phones, wasl])
             res.sources.append(source)
+        for j in range(len(words) - 1):                # على before the article: ʕa + l- ("عالإزعاج")
+            if bare(written[j]) in CONTRACTED_BEFORE_ARTICLE and words[j + 1][1]:
+                words[j][0] = list(CONTRACTED_BEFORE_ARTICLE[bare(written[j])])
         for j in range(1, len(words)):                 # helping vowel before an elided article
             previous = words[j - 1][0]
             if words[j][1] and previous and previous[-1] not in VOWELS:
