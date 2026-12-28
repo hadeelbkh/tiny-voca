@@ -61,6 +61,16 @@ from huggingface_hub import HfApi
 HfApi().create_repo("$RUN_REPO", repo_type="model", private=True, exist_ok=True)
 EOF
 
+# A fresh instance continues an interrupted run from its last upload.
+if [ ! -f "$RUN/last.pt" ]; then
+  python - <<EOF
+from huggingface_hub import HfApi, snapshot_download
+if "last.pt" in HfApi().list_repo_files("$RUN_REPO"):
+    snapshot_download("$RUN_REPO", local_dir="$RUN", allow_patterns=["*.json", "*.jsonl", "last.pt"])
+    print("continuing the uploaded run")
+EOF
+fi
+
 # Fine-tuning recipe. The model is already trained, so the from-scratch schedule is shortened: short warm-up,
 # a short teacher-forcing phase, the adversarial phase (critics trained anew) from step 2000, a lower learning rate.
 RECIPE=(--train "$WORK/data/annotations/r2/train.jsonl" --validation "$WORK/data/annotations/r2/validation.jsonl"

@@ -17,8 +17,7 @@
    `STEPS=30000 MAX_HOURS=3` are the defaults (`STEPS=40000 nohup bash run.sh ...` to change them).
    `MAX_HOURS` is a hard cap: training saves and stops before it.
 4. Every 30 minutes the run (checkpoints, `inference.pt`, metrics) is uploaded to the private model repo
-   `hadeelbkh/tiny-voca-saudi-run`. If the instance dies, rerun the same command on a new one: it continues
-   from the last upload's state only if the `/workspace/run` folder is still there; otherwise download
-   `last.pt` from the repo into `/workspace/run/` first.
+   `hadeelbkh/tiny-voca-saudi-run`. If the instance dies, run the same command on a new one: it downloads
+   the last upload and continues from there.
 5. At the end the script **stops** the instance (no more GPU charges). Check the upload, then **destroy** the
    instance in the Vast console, so its disk is no longer charged either.
