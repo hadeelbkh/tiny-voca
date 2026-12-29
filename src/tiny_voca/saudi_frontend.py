@@ -117,7 +117,10 @@ def from_lexicon(word, entries):
     for letter, phones in PROCLITICS:
         rest = word[len(letter):]
         if word.startswith(letter) and rest in entries:
-            return phones + list(entries[rest]), False
+            entry = list(entries[rest])
+            if letter == "و" and len(entry) > 1 and entry[0] not in VOWELS and entry[1] not in VOWELS:
+                phones = ["w", "i"]                    # wi- before two consonants: وشوية wiʃwajja
+            return phones + entry, False
     return None
 
 

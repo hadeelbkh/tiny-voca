@@ -1,0 +1,8 @@
+# Pronunciation fixes made after training, from listening to the model. Applied last by build_lexicon.py.
+# word	phonemes	source (reviewed = confirmed by a native speaker, manual = proposed, not yet confirmed)
+وش	w i ʃ	reviewed
+شوية	ʃ w a j j a	reviewed
+شويه	ʃ w a j j a	reviewed
+تمر	t a m r	manual
+سمحت	s a m a ħ t	manual
+رحت	r u ħ t	manual

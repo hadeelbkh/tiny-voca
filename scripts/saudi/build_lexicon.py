@@ -8,7 +8,8 @@ convention (``saudi_frontend.canonical_entry``) and checked against the phoneme 
 
 Columns of the output: word, phonemes, source (audio = clear winner, audio-uncertain = flagged
 winner, minor = winner differs from the runner-up in one short vowel only, rules = automatic
-reading without audio, reviewed = from the review file).
+reading without audio, reviewed = from the review file). Fixes in ``scripts/saudi/lexicon_fixes.tsv`` (word, phonemes, source),
+made after listening to the trained model, are applied last: they replace or add entries.
 
     python scripts/saudi/build_lexicon.py --scores data/saudi/lexicon/scores.tsv \
         --output src/tiny_voca/lexicon/saudi.tsv [--review scripts/saudi/review.tsv]
@@ -29,6 +30,7 @@ def main():
     parser.add_argument("--scores", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--review", type=Path)
+    parser.add_argument("--fixes", type=Path, default=Path(__file__).with_name("lexicon_fixes.tsv"))
     parser.add_argument("--with-unscored", action="store_true", help="Also list words without audio (their rule reading)")
     parser.add_argument("--without-uncertain", action="store_true", help="Leave flagged (check) words to the rules")
     args = parser.parse_args()
@@ -57,6 +59,14 @@ def main():
         if unknown:
             raise ValueError(f"{r.word}: unknown phonemes {unknown}")
         rows.append((r.word, " ".join(entry), source))
+    if args.fixes and args.fixes.exists():
+        fixes = pd.read_csv(args.fixes, sep="\t", comment="#", header=None, names=["word", "phones", "source"],
+                            keep_default_na=False, dtype=str)
+        for f in fixes.itertuples():
+            unknown = [p for p in f.phones.split() if p not in saudi.PHONES]
+            if unknown:
+                raise ValueError(f"{f.word}: unknown phonemes {unknown}")
+            rows = [row for row in rows if row[0] != f.word] + [(f.word, f.phones, f.source)]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     header = "# Saudi pronunciation lexicon. word<TAB>phonemes<TAB>source. Built by scripts/saudi/build_lexicon.py\n"
     args.output.write_text(header + "".join(f"{w}\t{p}\t{s}\n" for w, p, s in rows), encoding="utf-8")

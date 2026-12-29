@@ -71,6 +71,10 @@ class LexiconTests(unittest.TestCase):
     def test_a_proclitic_in_front_of_a_lexicon_word(self):
         self.assertEqual(phones(sf.phonemize("وسيارة", ["وَسَيَّارَة"], entries=LEXICON)), "^ w a s a j j aː r ɑ $")
 
+    def test_wa_is_wi_before_two_consonants(self):
+        entries = {**LEXICON, "شوية": ("ʃ", "w", "a", "j", "j", "a")}
+        self.assertEqual(phones(sf.phonemize("وشوية", ["وَشَوِيَّة"], entries=entries)), "^ w i ʃ w a j j a $")
+
     def test_entries_are_stored_without_context_vowels(self):
         # The article's ʔa is added at the start of a phrase; a final short vowel after a consonant
         # letter is a helping vowel from the sentence. A vowel the spelling ends in is kept.
