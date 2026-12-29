@@ -5,16 +5,17 @@
 # >= 40 GB disk, a PyTorch image with CUDA (e.g. pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime).
 # Environment variable (Vast "Env" field, never in this file): HF_TOKEN = a Hugging Face token with write access.
 #
-#   bash run.sh            # or: STEPS=30000 MAX_HOURS=3 bash run.sh
+#   bash run.sh            # or: STEPS=30000 MAX_HOURS=3 AUTO_STOP=1 bash run.sh
 #
 # Steps: clone the code -> install -> download features and alignments (private dataset) -> tests ->
 # adapt the v2.1 checkpoint -> train in 30-minute chunks, uploading the run to a private model repo after each
-# chunk -> stop the instance. Rerunning the script continues an interrupted run.
+# chunk -> (with AUTO_STOP=1) stop the instance. Rerunning the script continues an interrupted run.
 set -euo pipefail
 : "${HF_TOKEN:?set HF_TOKEN in the instance environment}"
 
 STEPS=${STEPS:-30000}            # total training steps
 MAX_HOURS=${MAX_HOURS:-3}        # hard budget: training saves and stops before this
+AUTO_STOP=${AUTO_STOP:-0}        # 1 = stop the instance when training ends; 0 = leave it running for testing
 WORK=${WORK:-/workspace}
 CODE_REPO=https://github.com/hadeelbkh/tiny-voca.git
 BRANCH=saudi
@@ -102,7 +103,7 @@ while true; do
 done
 echo "finished at step $(step); run uploaded to https://huggingface.co/$RUN_REPO"
 
-# Stop (not destroy) the instance so the GPU is no longer billed; destroy it after checking the upload.
-if [ -n "${CONTAINER_ID:-}" ] && [ -n "${CONTAINER_API_KEY:-}" ]; then
+# With AUTO_STOP=1, stop (not destroy) the instance so the GPU is no longer billed.
+if [ "$AUTO_STOP" = 1 ] && [ -n "${CONTAINER_ID:-}" ] && [ -n "${CONTAINER_API_KEY:-}" ]; then
   pip install -q vastai && vastai stop instance "$CONTAINER_ID" --api-key "$CONTAINER_API_KEY" || true
 fi

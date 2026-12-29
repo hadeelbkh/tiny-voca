@@ -1,6 +1,7 @@
 # Training on Vast.ai
 
-`run.sh` does the whole fine-tune on one rented GPU and stops the instance at the end.
+`run.sh` does the whole fine-tune on one rented GPU. The instance keeps running after training (and keeps
+billing) so you can test on it; pass `AUTO_STOP=1` to have it stopped automatically instead.
 
 1. **Rent** one RTX 4090 (or another GPU with at least 16 GB) with **at least 32 GB RAM** and **40 GB disk**.
    Image: `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime` (any recent PyTorch + CUDA image works).
@@ -19,5 +20,6 @@
 4. Every 30 minutes the run (checkpoints, `inference.pt`, metrics) is uploaded to the private model repo
    `hadeelbkh/tiny-voca-saudi-run`. If the instance dies, run the same command on a new one: it downloads
    the last upload and continues from there.
-5. At the end the script **stops** the instance (no more GPU charges). Check the upload, then **destroy** the
-   instance in the Vast console, so its disk is no longer charged either.
+5. When training ends the log says `finished at step ...`. The instance is still running and billed: test on it,
+   then **destroy** it in the Vast console. With `AUTO_STOP=1 nohup bash run.sh ...` the script stops it
+   itself (useful for overnight runs); a stopped instance still bills its disk until destroyed.
