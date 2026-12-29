@@ -5,7 +5,8 @@
   (Whisper is weaker on dialect, so the recordings' CER is the reference point, not zero).
 
 Whisper is an evaluation tool only; it is not part of the TTS model. CER is computed on normalized text
-(no diacritics or punctuation; أ إ آ -> ا, ى -> ي, ة -> ه).
+(digits read out as words, since Whisper writes some numbers as digits; no diacritics or punctuation;
+أ إ آ -> ا, ى -> ي, ة -> ه), over letters only: word spacing (و مئة / ومئة) is not counted.
 
     python scripts/saudi/eval_asr.py --checkpoint weights/release/tiny-voca-saudi.pt \
         --baseline weights/v2.1/tiny-voca-arabic-v2.1.pt --output weights/release/eval
@@ -20,6 +21,7 @@ import numpy as np
 import torch
 
 from tiny_voca.infer import load_model, speak
+from tiny_voca.numbers import expand_numbers
 from tiny_voca.text import dialect_for
 
 DIACRITICS = re.compile(r"[ً-ْٰـ]")
@@ -27,7 +29,7 @@ NOT_LETTER = re.compile(r"[^ء-ي\s]")
 
 
 def normalize(text):
-    text = DIACRITICS.sub("", text)
+    text = DIACRITICS.sub("", expand_numbers(text)).replace("مائة", "مئة").replace("مائت", "مئت")
     text = text.translate(str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي", "ة": "ه"}))
     return " ".join(NOT_LETTER.sub(" ", text).split())
 
@@ -42,8 +44,12 @@ def edit_distance(a, b):
 
 
 def cer(reference, hypothesis):
-    reference, hypothesis = normalize(reference), normalize(hypothesis)
+    reference, hypothesis = normalize(reference).replace(" ", ""), normalize(hypothesis).replace(" ", "")   # letters only
     return edit_distance(reference, hypothesis) / max(len(reference), 1)
+
+
+def scored(row, hypothesis):
+    return {**row, "hypothesis": hypothesis, "cer": cer(row["text"], hypothesis)}
 
 
 def main():
@@ -79,14 +85,14 @@ def main():
         for r in [r for r in msa if r["speaker"] == voice][:args.per_voice]:
             for name, model in models.items():
                 audio = speak(model, r["text"], voice, dialect="arabic")[0]
-                rows.append({"voice": voice, "system": name, "text": r["text"], "cer": cer(r["text"], transcribe(audio))})
+                rows.append(scored({"voice": voice, "system": name, "text": r["text"]}, transcribe(audio)))
     saudi = [json.loads(line) for line in args.saudi.open(encoding="utf-8")]
     for voice in ("sara", "salman"):
         for r in [r for r in saudi if r["speaker"] == voice][:args.per_voice]:
             audio = speak(models["new"], r["text"], voice)[0]
-            rows.append({"voice": voice, "system": "new", "text": r["text"], "cer": cer(r["text"], transcribe(audio))})
+            rows.append(scored({"voice": voice, "system": "new", "text": r["text"]}, transcribe(audio)))
             wave = torch.load(args.features / r["path"], map_location="cpu", weights_only=True)["wave"].numpy()
-            rows.append({"voice": voice, "system": "recording", "text": r["text"], "cer": cer(r["text"], transcribe(wave))})
+            rows.append(scored({"voice": voice, "system": "recording", "text": r["text"]}, transcribe(wave)))
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "asr_rows.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     summary = {}
