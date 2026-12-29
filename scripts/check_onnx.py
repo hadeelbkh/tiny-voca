@@ -20,15 +20,15 @@ import torch
 
 from tiny_voca.export import Exportable
 from tiny_voca.infer import load_model, match_frontend
-from tiny_voca.text import phonemize
+from tiny_voca.text import dialect_for, phonemize
 
-SENTENCES = (
-    "Hello! This is tiny voca.",
-    "The weather is nice today, and I feel very relaxed.",
-    "Did you really pay $42.50 for that on March 3rd, 2024?",
-    "She sells seashells by the seashore; the shells she sells are surely seashells.",
-    "After a long and difficult journey across the mountains, the travellers finally reached the small village, "
-    "where they were welcomed with warm food, a place to sleep and many questions about the road behind them.",
+SENTENCES = (           # each voice reads them with its own dialect's front end
+    "مرحبا، كيف حالك اليوم؟",
+    "تُعدّ القراءة من أهم الوسائل لتنمية المعرفة وتوسيع آفاق الفكر.",
+    "والله ما أدري وش اللي صار، بس أكيد بيكلمونك بكرة الصبح.",
+    "أبغى أطلب قهوة عربية وشوية تمر، لو سمحت.",
+    "بعد رحلة طويلة وشاقة عبر الجبال، وصل المسافرون أخيراً إلى القرية الصغيرة، حيث استقبلهم أهلها بالطعام "
+    "الدافئ ومكان للنوم، وسألوهم عن الطريق الذي قطعوه.",
 )
 
 
@@ -61,8 +61,8 @@ def main():
     rate, hop = model.config.sample_rate, model.config.hop
     rows = []
     for number, text in enumerate(SENTENCES):
-        phones = phonemize(text)
         for voice, name in enumerate(model.config.speakers):
+            phones = phonemize(text, dialect_for(name))
             tokens, stress = torch.tensor([phones.ids]), torch.tensor([phones.stress])
             reference, lengths, details = model.synthesize(tokens, stress, torch.tensor([len(phones)]), torch.tensor([voice]))
             reference = reference[0, :int(lengths[0])].numpy()
@@ -87,8 +87,8 @@ def main():
     if args.release:
         release = session(args.release, args.threads)
         text = SENTENCES[1]
-        phones = phonemize(text)
         for voice, name in enumerate(model.config.speakers):
+            phones = phonemize(text, dialect_for(name))
             feed = feeds(phones, voice)
             for _ in range(5):
                 release.run(None, feed)
@@ -110,7 +110,7 @@ def main():
                               "torch_seconds": round(statistics.median(torch_times), 4),
                               "torch_rtfx": round(seconds / statistics.median(torch_times), 1)}))
             for number, sentence in enumerate(SENTENCES):
-                audio = release.run(None, feeds(phonemize(sentence), voice))[0]
+                audio = release.run(None, feeds(phonemize(sentence, dialect_for(name)), voice))[0]
                 sf.write(args.output / f"s{number}-{name}-onnx.wav", audio[0], rate)
                 print(json.dumps({"release_sentence": number, "voice": name, "seconds": round(audio.shape[1] / rate, 2),
                                   "peak": round(float(np.abs(audio).max()), 3), "finite": bool(np.isfinite(audio).all())}))
