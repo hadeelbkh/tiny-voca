@@ -23,3 +23,12 @@ billing) so you can test on it; pass `AUTO_STOP=1` to have it stopped automatica
 5. When training ends the log says `finished at step ...`. The instance is still running and billed: test on it,
    then **destroy** it in the Vast console. With `AUTO_STOP=1 nohup bash run.sh ...` the script stops it
    itself (useful for overnight runs); a stopped instance still bills its disk until destroyed.
+
+## Another run
+
+Each run needs its own `RUN_REPO`, or it resumes the previous one. For example, Salman starting from the
+MSA voice pm2 instead of nm2, 15,000 steps:
+
+```bash
+SALMAN_FROM=pm2 RUN_REPO=hadeelbkh/tiny-voca-saudi-run-pm2 STEPS=15000 nohup bash run.sh > run.log 2>&1 &
+```

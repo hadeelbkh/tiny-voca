@@ -6,6 +6,7 @@
 # Environment variable (Vast "Env" field, never in this file): HF_TOKEN = a Hugging Face token with write access.
 #
 #   bash run.sh            # or: STEPS=30000 MAX_HOURS=3 AUTO_STOP=1 bash run.sh
+#   SALMAN_FROM=pm2 RUN_REPO=hadeelbkh/tiny-voca-saudi-run-pm2 STEPS=15000 bash run.sh   # another run
 #
 # Steps: clone the code -> install -> download features and alignments (private dataset) -> tests ->
 # adapt the v2.1 checkpoint -> train in 30-minute chunks, uploading the run to a private model repo after each
@@ -20,7 +21,9 @@ WORK=${WORK:-/workspace}
 CODE_REPO=https://github.com/hadeelbkh/tiny-voca.git
 BRANCH=saudi
 DATA_REPO=hadeelbkh/tiny-voca-saudi-features      # private dataset
-RUN_REPO=hadeelbkh/tiny-voca-saudi-run            # private model repo for checkpoints and logs
+RUN_REPO=${RUN_REPO:-hadeelbkh/tiny-voca-saudi-run}   # private model repo for checkpoints and logs (one per run)
+SARA_FROM=${SARA_FROM:-nf2}      # MSA voice each new voice starts from
+SALMAN_FROM=${SALMAN_FROM:-nm2}
 RUN="$WORK/run"
 
 cd "$WORK"
@@ -49,9 +52,9 @@ du -sh "$WORK/data"
 PYTHONPATH=src:tests python -m unittest tests/test_frontend.py tests/test_data.py tests/test_model.py
 
 if [ ! -f "$WORK/saudi-init.pt" ]; then
-  # Starting voices as chosen locally (closest MSA voice by pitch and spectral envelope).
+  # Starting voices: by default the closest MSA voice by pitch and spectral envelope.
   PYTHONPATH=src python scripts/saudi/adapt_checkpoint.py --checkpoint "$WORK/v2.1/tiny-voca-arabic-v2.1.pt" \
-      --config configs/saudi.json --output "$WORK/saudi-init.pt" --voice sara=nf2 --voice salman=nm2
+      --config configs/saudi.json --output "$WORK/saudi-init.pt" --voice "sara=$SARA_FROM" --voice "salman=$SALMAN_FROM"
 fi
 
 # One deadline for the whole run, kept across reruns of this script.
