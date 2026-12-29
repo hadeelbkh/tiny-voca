@@ -4,7 +4,7 @@ Output: one parquet file per split, ``<output>/<split>.parquet``, with the colum
 ``id``, ``text`` (the spoken_text), ``speaker`` (sara/salman), ``split``, ``audio`` ({"bytes": FLAC}),
 plus provenance (``source_id``, ``origin``, ``teacher_model``). The audio bytes are copied unchanged.
 
-    python scripts/saudi/export_clips.py --selection data/saudi/selection.parquet --output data/saudi/clips
+    python scripts/saudi/export_clips.py --dataset USER/DATASET --selection data/saudi/selection.parquet --output data/saudi/clips
 """
 
 import argparse
@@ -17,12 +17,12 @@ import pyarrow.parquet as pq
 import soundfile as sf
 from huggingface_hub import hf_hub_download
 
-REPO = "USER/DATASET"
 SAMPLE_RATE = 24000
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", required=True, help="Hugging Face dataset repo the selection was made from")
     parser.add_argument("--selection", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cache", type=Path, default=Path("data/saudi/source"), help="Where the source parquet files are kept")
@@ -30,7 +30,7 @@ def main():
     selection = pd.read_parquet(args.selection)
     rows = {split: [] for split in selection.split.unique()}
     for name, wanted in selection.groupby("parquet_file"):
-        path = hf_hub_download(REPO, name, repo_type="dataset", local_dir=args.cache)
+        path = hf_hub_download(args.dataset, name, repo_type="dataset", local_dir=args.cache)
         by_row = wanted.set_index("row")
         table = pq.read_table(path, columns=["audio", "spoken_text", "sampling_rate", "audio_file"])
         picked = table.take(pa.array(sorted(by_row.index)))
@@ -43,7 +43,7 @@ def main():
                 raise ValueError(f"{meta.id}: expected {SAMPLE_RATE} Hz audio")
             rows[meta.split].append({"id": meta.id, "text": meta.spoken_text, "speaker": meta.voice, "split": meta.split,
                                      "audio": {"bytes": audio, "path": None}, "source_id": meta.audio_file,
-                                     "origin": "USER/DATASET", "teacher_model": "private"})
+                                     "origin": args.dataset})
         print(f"{name}: {len(by_row)} clips", flush=True)
     args.output.mkdir(parents=True, exist_ok=True)
     for split, records in rows.items():

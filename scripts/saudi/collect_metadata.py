@@ -4,7 +4,8 @@ Reads only the non-audio columns of each parquet file over HTTP range requests, 
 few MB of transfer. Writes one parquet table with a ``parquet_file`` and ``row`` column per clip, so the
 audio of selected clips can later be fetched from exactly those files.
 
-    python scripts/saudi/collect_metadata.py --voices Sara Salman --output data/saudi/metadata.parquet
+    python scripts/saudi/collect_metadata.py --dataset USER/DATASET --root PATH/TO/WAVS \
+        --voices Sara Salman --output data/saudi/metadata.parquet
 """
 
 import argparse
@@ -16,18 +17,19 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from huggingface_hub import HfFileSystem
 
-REPO = "datasets/USER/DATASET"
-ROOT = f"{REPO}/PATH/TO/WAVS"
 COLUMNS = ["audio_file", "text", "speaker_id", "spoken_text", "styles", "folder", "duration", "sampling_rate"]
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", required=True, help="Hugging Face dataset repo (user/name)")
+    parser.add_argument("--root", required=True, help="Folder in the dataset with one sub-folder of parquet files per voice")
     parser.add_argument("--voices", nargs="+", required=True, help="Folder name must end with _<voice>")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     fs = HfFileSystem()
-    folders = [d for d in fs.ls(ROOT, detail=False) if any(d.endswith("_" + v) for v in args.voices)]
+    repo = f"datasets/{args.dataset}"
+    folders = [d for d in fs.ls(f"{repo}/{args.root}", detail=False) if any(d.endswith("_" + v) for v in args.voices)]
     files = sorted(f for d in folders for f in fs.ls(d, detail=False) if f.endswith(".parquet"))
     print(f"{len(folders)} folders, {len(files)} parquet files", flush=True)
     tables = []
@@ -41,7 +43,7 @@ def main():
             if c not in table.column_names:
                 table = table.append_column(c, pa.nulls(len(table), pa.string()))
         table = table.select(COLUMNS)
-        table = table.append_column("parquet_file", pa.array([path.removeprefix(REPO + "/")] * len(table)))
+        table = table.append_column("parquet_file", pa.array([path.removeprefix(repo + "/")] * len(table)))
         table = table.append_column("row", pa.array(range(len(table)), pa.int32()))
         tables.append(table)
         hours = sum(table.column("duration").to_pylist()) / 3600

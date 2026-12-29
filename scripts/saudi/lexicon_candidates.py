@@ -9,7 +9,8 @@
    rule variants are filled in automatically (ɡ->q, eː/oː->aj/aw) and more can be added by hand.
 
     python scripts/saudi/lexicon_candidates.py --metadata data/saudi/metadata.parquet \
-        --clips data/saudi/clips/train.parquet --output-dir data/saudi/lexicon --top 2000
+        --clips data/saudi/clips/train.parquet --output-dir data/saudi/lexicon --top 2000 \
+        --folders SARA_FOLDER SALMAN_FOLDER
 """
 
 import argparse
@@ -25,7 +26,6 @@ from tiny_voca import arabic_frontend as af
 from tiny_voca import saudi_frontend as sf
 
 WORD = re.compile(r"[ء-يً-ْٰ]+")
-FOLDERS = ("SARA_FOLDER", "SALMAN_FOLDER")
 
 
 def diacritize_cached(phrases, cache):
@@ -79,11 +79,12 @@ def main():
     parser.add_argument("--metadata", type=Path, required=True)
     parser.add_argument("--clips", type=Path, required=True, help="Training clips (prepare.py input parquet)")
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--folders", nargs="+", required=True, help="Dataset folders of the voices to count words in")
     parser.add_argument("--top", type=int, default=2000)
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     meta = pd.read_parquet(args.metadata, columns=["spoken_text", "parquet_file"])
-    meta = meta[meta.parquet_file.str.split("/").str[-2].isin(FOLDERS)]
+    meta = meta[meta.parquet_file.str.split("/").str[-2].isin(args.folders)]
     count = Counter(sf.bare(w) for t in meta.spoken_text.dropna() for w in WORD.findall(t))
     top = [w for w, _ in count.most_common(args.top)]
     texts = pq.read_table(args.clips, columns=["text"]).column("text").to_pylist()

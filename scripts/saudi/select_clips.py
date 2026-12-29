@@ -10,7 +10,8 @@ Rules, per voice:
 * validation and test sentences are chosen by a hash of the text, so the choice is stable,
   and no text appears in two splits.
 
-    python scripts/saudi/select_clips.py --metadata data/saudi/metadata.parquet --output data/saudi/selection.parquet
+    python scripts/saudi/select_clips.py --metadata data/saudi/metadata.parquet --output data/saudi/selection.parquet \
+        --voice sara=SARA_FOLDER --voice salman=SALMAN_FOLDER
 """
 
 import argparse
@@ -20,7 +21,6 @@ import re
 
 import pandas as pd
 
-VOICES = {"sara": "SARA_FOLDER", "salman": "SALMAN_FOLDER"}
 NOT_ALLOWED = re.compile(r"[^ء-غف-ْٰٱ\s.,!?؟،؛:…\-]")
 DIGIT_WORDS = {"صفر", "واحد", "اثنين", "اثنان", "ثلاثة", "ثلاث", "أربعة", "أربع", "خمسة", "خمس", "ستة", "ست", "سبعة",
                "سبع", "ثمانية", "ثماني", "ثمان", "تسعة", "تسع"}
@@ -70,6 +70,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--metadata", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--voice", action="append", required=True, metavar="NAME=FOLDER",
+                        help="A voice and its dataset folder, e.g. --voice sara=FOLDER (repeat per voice)")
     parser.add_argument("--hours", type=float, default=10.0, help="Training hours per voice")
     parser.add_argument("--held-out", type=int, default=100, help="Validation clips per voice (and as many test clips)")
     parser.add_argument("--min-seconds", type=float, default=1.5)
@@ -79,7 +81,8 @@ def main():
     meta = pd.read_parquet(args.metadata)
     meta["voice_folder"] = meta.parquet_file.str.split("/").str[-2]
     chosen, report = [], []
-    for voice, folder in VOICES.items():
+    voices = dict(v.split("=", 1) for v in args.voice)
+    for voice, folder in voices.items():
         rows = meta[meta.voice_folder == folder]
         ok = rows.spoken_text.map(clean) & rows.duration.between(args.min_seconds, args.max_seconds)
         rows = rows[ok].assign(digits=lambda f: f.spoken_text.map(digit_run))
